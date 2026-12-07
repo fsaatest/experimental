@@ -42,13 +42,14 @@ function openDialog(d) {
 //     used to link to another page keeps that link as an "Open link" button in the pop-up.
 (function () {
   var IMG = /\.(jpe?g|png|gif|webp)(\?.*)?$/i;
-  var SKIP = 'header, footer, .brand, .logos, .logo, .cover, .pop.photo, .credits-fold a[href^="http"]';
+  var SKIP = '.site-header, .site-footer, .brand, .logos, .logo, .cover, .pop.photo, .credits-fold a[href^="http"]';
   var box = makeDialog('photo', 'Photo'), inner = box.querySelector('.pop-inner');
   inner.innerHTML = '<figure><img alt=""><figcaption></figcaption></figure><div class="pop-links"></div>' +
     '<button class="lb-prev" aria-label="Previous photo">&#8249;</button><button class="lb-next" aria-label="Next photo">&#8250;</button>';
   var img = inner.querySelector('img'), cap = inner.querySelector('figcaption'), links = inner.querySelector('.pop-links');
   var list = [], cur = 0;
-  function usable(im) { return !im.closest(SKIP) && (im.naturalWidth === 0 || im.naturalWidth >= 120); }
+  function toImage(a) { return a && IMG.test(a.getAttribute('href') || ''); }
+  function usable(im) { return !im.closest(SKIP) && (toImage(im.closest('a[href]')) || im.naturalWidth === 0 || im.naturalWidth >= 120); }
   function full(im) { var a = im.closest('a[href]'); return a && IMG.test(a.getAttribute('href')) ? a.getAttribute('href') : (im.currentSrc || im.src); }
   function show(i) {
     cur = (i + list.length) % list.length;
@@ -61,9 +62,20 @@ function openDialog(d) {
     links.innerHTML = h;
     inner.querySelector('.lb-prev').hidden = inner.querySelector('.lb-next').hidden = list.length < 2;
   }
+  // a plain text link straight to a picture also opens in the pop-up
+  var solo = document.createElement('img');
   document.addEventListener('click', function (e) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (a && toImage(a) && !a.querySelector('img') && !a.closest(SKIP)) {
+      e.preventDefault(); e.stopPropagation();
+      list = [solo]; cur = 0; img.src = a.href; img.alt = a.textContent.trim(); cap.textContent = a.textContent.trim();
+      links.innerHTML = '<a class="btn light" href="' + a.href + '" target="_blank" rel="noopener">Full size</a>';
+      inner.querySelector('.lb-prev').hidden = inner.querySelector('.lb-next').hidden = true;
+      openDialog(box); return;
+    }
     var im = e.target.closest && e.target.closest('img');
-    if (!im || !usable(im) || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    if (!im || !usable(im)) return;
     var scope = im.closest('dialog') || document.querySelector('main') || document.body;
     list = Array.prototype.filter.call(scope.querySelectorAll('img'), usable);
     e.preventDefault(); e.stopPropagation();
