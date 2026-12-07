@@ -1,0 +1,1806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Elm Run: Zero Beetles — Saskatoon Civic Arcade</title>
+    <style>
+        /* Reset and Base Layout */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        /* 9:16 Portrait Container */
+        #game-shell {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            max-width: calc(100vh * (9 / 16));
+            max-height: 100vh;
+            background: #1e293b;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border-left: 2px solid #334155;
+            border-right: 2px solid #334155;
+        }
+
+        /* Top HUD Bar */
+        #hud-top {
+            background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+            padding: 8px 12px;
+            border-bottom: 2px solid #334155;
+            z-index: 10;
+            flex-shrink: 0;
+        }
+
+        .hud-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .hud-stat {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .hud-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #94a3b8;
+            font-weight: 700;
+        }
+
+        .hud-value {
+            font-size: 17px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+
+        #score-val {
+            color: #34d399;
+        }
+
+        #timer-val {
+            color: #f8fafc;
+        }
+
+        /* Canopy Health Bar */
+        .health-container {
+            flex: 1;
+            max-width: 165px;
+        }
+
+        .health-bar-bg {
+            width: 100%;
+            height: 12px;
+            background: #334155;
+            border-radius: 999px;
+            overflow: hidden;
+            border: 1px solid #475569;
+            margin-top: 2px;
+        }
+
+        #health-bar-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #10b981, #34d399);
+            transition: width 0.25s ease, background 0.25s ease;
+        }
+
+        /* Season Banner */
+        #season-banner {
+            margin-top: 6px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 800;
+            text-align: center;
+            letter-spacing: 0.03em;
+            transition: background-color 0.4s, color 0.4s;
+        }
+
+        .season-summer {
+            background: rgba(239, 68, 68, 0.22);
+            color: #fca5a5;
+            border: 1px solid rgba(239, 68, 68, 0.5);
+        }
+
+        .season-winter {
+            background: rgba(56, 189, 248, 0.2);
+            color: #7dd3fc;
+            border: 1px solid rgba(56, 189, 248, 0.45);
+        }
+
+        /* Canvas Wrapper */
+        #canvas-wrap {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            overflow: hidden;
+            background: #28362c;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Bottom Controls Bar */
+        #controls-bottom {
+            background: #0f172a;
+            border-top: 2px solid #334155;
+            padding: 10px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-shrink: 0;
+            z-index: 10;
+        }
+
+        #control-hint {
+            font-size: 11px;
+            color: #94a3b8;
+            line-height: 1.3;
+            max-width: 46%;
+        }
+
+        #control-hint strong {
+            color: #e2e8f0;
+        }
+
+        /* Primary Load / Drop Action Button */
+        #action-btn {
+            flex: 1;
+            padding: 13px 16px;
+            border-radius: 12px;
+            border: 2px solid #475569;
+            background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+            color: #f8fafc;
+            font-size: 14px;
+            font-weight: 900;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #090d16;
+            transition: transform 0.08s, background 0.2s, border-color 0.2s, box-shadow 0.2s;
+        }
+
+        #action-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #090d16;
+        }
+
+        /* Contextual Button Glow States */
+        #action-btn.glow-safe {
+            background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+            border-color: #6ee7b7;
+            color: #ffffff;
+            box-shadow: 0 0 18px rgba(16, 185, 129, 0.75), 0 4px 0 #064e3b;
+            animation: pulseSafe 1s infinite alternate;
+        }
+
+        #action-btn.glow-pickup {
+            background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+            border-color: #93c5fd;
+            color: #ffffff;
+            box-shadow: 0 0 14px rgba(59, 130, 246, 0.65), 0 4px 0 #1e3a8a;
+        }
+
+        #action-btn.glow-danger {
+            background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+            border-color: #fca5a5;
+            color: #ffffff;
+            box-shadow: 0 0 18px rgba(239, 68, 68, 0.8), 0 4px 0 #7f1d1d;
+            animation: pulseDanger 0.55s infinite alternate;
+        }
+
+        @keyframes pulseSafe {
+            from { transform: scale(1); }
+            to { transform: scale(1.03); }
+        }
+
+        @keyframes pulseDanger {
+            from { transform: scale(1); }
+            to { transform: scale(1.04); }
+        }
+
+        /* Overlays (Start Screen & End-of-Run Civic Report Card) */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.92);
+            backdrop-filter: blur(6px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            z-index: 30;
+            text-align: center;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .badge-civic {
+            background: #065f46;
+            color: #6ee7b7;
+            border: 1px solid #34d399;
+            font-size: 11px;
+            font-weight: 800;
+            padding: 4px 10px;
+            border-radius: 999px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+
+        .overlay h1 {
+            font-size: 26px;
+            font-weight: 900;
+            color: #f8fafc;
+            line-height: 1.15;
+            margin-bottom: 8px;
+        }
+
+        .overlay p {
+            font-size: 13px;
+            color: #cbd5e1;
+            line-height: 1.45;
+            margin-bottom: 14px;
+            max-width: 330px;
+        }
+
+        .legend-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 12px;
+            width: 100%;
+            max-width: 340px;
+            text-align: left;
+            margin-bottom: 16px;
+            font-size: 12px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 7px;
+            color: #e2e8f0;
+        }
+
+        .legend-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            flex-shrink: 0;
+        }
+
+        /* Civic Ledger Report Card */
+        .ledger-box {
+            background: #f8fafc;
+            color: #0f172a;
+            border-radius: 12px;
+            width: 100%;
+            max-width: 340px;
+            padding: 16px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+            margin-bottom: 16px;
+            text-align: left;
+            border-top: 6px solid #10b981;
+        }
+
+        .ledger-header {
+            border-bottom: 2px dashed #cbd5e1;
+            padding-bottom: 8px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .ledger-header h2 {
+            font-size: 15px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .ledger-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            padding: 5px 0;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .ledger-row strong {
+            font-weight: 800;
+        }
+
+        .ledger-total {
+            display: flex;
+            justify-content: space-between;
+            font-size: 16px;
+            font-weight: 900;
+            padding-top: 10px;
+            margin-top: 4px;
+            color: #065f46;
+        }
+
+        .rating-stamp {
+            margin-top: 10px;
+            padding: 8px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: 900;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .btn-primary {
+            background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+            color: #ffffff;
+            border: none;
+            border-radius: 12px;
+            padding: 14px 28px;
+            font-size: 16px;
+            font-weight: 900;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #064e3b;
+            width: 100%;
+            max-width: 340px;
+        }
+
+        .btn-primary:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 #064e3b;
+        }
+    </style>
+</head>
+<body>
+<div id="game-shell">
+    <!-- Top HUD Bar -->
+    <div id="hud-top">
+        <div class="hud-row">
+            <div class="health-container">
+                <div class="hud-row">
+                    <span class="hud-label">Saskatoon Canopy</span>
+                    <span class="hud-label" id="health-pct" style="color:#34d399;">100%</span>
+                </div>
+                <div class="health-bar-bg">
+                    <div id="health-bar-fill"></div>
+                </div>
+            </div>
+
+            <div class="hud-stat" style="text-align:center;">
+                <span class="hud-label">Civic Score</span>
+                <span class="hud-value" id="score-val">$0</span>
+            </div>
+
+            <div class="hud-stat" style="text-align:right;">
+                <span class="hud-label">Time Left</span>
+                <span class="hud-value" id="timer-val">90s</span>
+            </div>
+        </div>
+        <div id="season-banner" class="season-summer">
+            APR–AUG: PRUNING BAN • HIGH BEETLE RISK (1.5x TIMER)
+        </div>
+    </div>
+
+    <!-- Main Playfield Canvas -->
+    <div id="canvas-wrap">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Start Screen Overlay -->
+        <div id="start-overlay" class="overlay">
+            <span class="badge-civic">City of Saskatoon • DED Defense</span>
+            <h1>ELM RUN:<br>ZERO BEETLES</h1>
+            <p>A prairie windstorm downed <strong>American</strong> &amp; <strong>Siberian Elm</strong> wood across Saskatoon. Haul it to the <strong>City Landfill</strong> before elm bark beetles hatch and spread Dutch elm disease!</p>
+
+            <div class="legend-card">
+                <div class="legend-item">
+                    <span class="dot" style="background:#10b981;"></span>
+                    <span><strong>City Landfill (Top-Right):</strong> Safe disposal (+$500 to +$750 + Combo).</span>
+                </div>
+                <div class="legend-item">
+                    <span class="dot" style="background:#f59e0b;"></span>
+                    <span><strong>Firewood Shed (Mid-Left):</strong> +$250 decoy trap! Spawns outbreak in 10s (-$1,500).</span>
+                </div>
+                <div class="legend-item">
+                    <span class="dot" style="background:#38bdf8;"></span>
+                    <span><strong>Compost / Green Bin (Bottom-Left):</strong> Instant -$500 fine &amp; load rejected.</span>
+                </div>
+                <div class="legend-item">
+                    <span class="dot" style="background:#ef4444;"></span>
+                    <span><strong>Afforestation Area (Bottom-Right):</strong> Never dump here! Chain-reaction canopy wipeout (-$2,500).</span>
+                </div>
+            </div>
+
+            <button id="start-btn" class="btn-primary">Start Patrol Shift</button>
+        </div>
+
+        <!-- End-of-Run Civic Report Card Overlay -->
+        <div id="gameover-overlay" class="overlay hidden">
+            <span class="badge-civic" id="end-subtitle">Shift Complete</span>
+            <h1 id="end-title">CIVIC REPORT CARD</h1>
+
+            <div class="ledger-box" id="ledger-card">
+                <div class="ledger-header">
+                    <h2>Municipal Forestry Ledger</h2>
+                    <span style="font-size:11px;font-weight:700;color:#64748b;">YXE-DED</span>
+                </div>
+                <div class="ledger-row">
+                    <span>American Elms Safely Landfilled:</span>
+                    <strong id="rep-american">0</strong>
+                </div>
+                <div class="ledger-row">
+                    <span>Siberian Elms Safely Landfilled:</span>
+                    <strong id="rep-siberian">0</strong>
+                </div>
+                <div class="ledger-row">
+                    <span>Canopy Remaining:</span>
+                    <strong id="rep-canopy">100%</strong>
+                </div>
+                <div class="ledger-row">
+                    <span>Bylaw Fines &amp; Outbreak Bills:</span>
+                    <strong id="rep-fines" style="color:#dc2626;">-$0</strong>
+                </div>
+                <div class="ledger-total">
+                    <span>NET CIVIC SCORE:</span>
+                    <span id="rep-total">$0</span>
+                </div>
+                <div class="rating-stamp" id="rep-rating">
+                    MODEL SASKATOON CITIZEN
+                </div>
+            </div>
+
+            <button id="restart-btn" class="btn-primary">Play Again</button>
+        </div>
+    </div>
+
+    <!-- Bottom Touch & Action Controls -->
+    <div id="controls-bottom">
+        <div id="control-hint">
+            <strong>Move:</strong> Drag on map or WASD / Arrows<br>
+            <strong>Action:</strong> Tap button or Spacebar
+        </div>
+        <button id="action-btn">LOAD / DROP</button>
+    </div>
+</div>
+
+<script>
+/**
+ * ELM RUN: ZERO BEETLES
+ * Single-file HTML5 Canvas Mobile-Portrait Civic Arcade Game
+ */
+(() => {
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+
+    // UI Elements
+    const healthPctEl = document.getElementById('health-pct');
+    const healthBarFillEl = document.getElementById('health-bar-fill');
+    const scoreValEl = document.getElementById('score-val');
+    const timerValEl = document.getElementById('timer-val');
+    const seasonBannerEl = document.getElementById('season-banner');
+    const actionBtn = document.getElementById('action-btn');
+
+    const startOverlay = document.getElementById('start-overlay');
+    const gameoverOverlay = document.getElementById('gameover-overlay');
+    const startBtn = document.getElementById('start-btn');
+    const restartBtn = document.getElementById('restart-btn');
+
+    // Logical Coordinate System (9:16 portrait internal resolution)
+    const W = 450;
+    const H = 680;
+
+    function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    // Game State
+    let state = {
+        running: false,
+        timeLeft: 90,
+        canopyHealth: 100,
+        score: 0,
+        combo: 0,
+        seasonTimer: 0,
+        isSummer: true, // true = Apr-Aug (1.5x beetle speed), false = Sep-Mar (Dormant / Firewood Trap)
+        americanSaved: 0,
+        siberianSaved: 0,
+        totalFines: 0,
+        spawnTimer: 0,
+        tarpSpawnTimer: 8,
+        screenShake: 0,
+        firewoodBombTimer: 0, // > 0 when firewood shed is ticking down
+        firewoodActive: false
+    };
+
+    // Player Truck
+    const truck = {
+        x: W * 0.5,
+        y: H * 0.52,
+        vx: 0,
+        vy: 0,
+        angle: -Math.PI / 2,
+        baseSpeed: 185,
+        radius: 18,
+        cargo: null, // { type: 'american' | 'siberian', age: number }
+        tarpTimer: 0
+    };
+
+    // Map Drop Zones
+    const zones = {
+        landfill: {
+            id: 'landfill',
+            label: 'CITY LANDFILL',
+            sub: 'SAFE ELM DISPOSAL',
+            x: W - 122,
+            y: 14,
+            w: 110,
+            h: 82,
+            color: '#10b981'
+        },
+        shed: {
+            id: 'shed',
+            label: 'FIREWOOD SHED',
+            sub: '+$250 DECOY TRAP',
+            x: 12,
+            y: H * 0.36,
+            w: 104,
+            h: 76,
+            color: '#f59e0b'
+        },
+        compost: {
+            id: 'compost',
+            label: 'GREEN BIN / COMPOST',
+            sub: 'NO ELM WOOD!',
+            x: 12,
+            y: H - 96,
+            w: 114,
+            h: 82,
+            color: '#38bdf8'
+        },
+        afforestation: {
+            id: 'afforestation',
+            label: 'AFFORESTATION AREA',
+            sub: 'DENSE ELM GROVE',
+            x: W - 142,
+            y: H - 114,
+            w: 130,
+            h: 100,
+            color: '#ef4444'
+        }
+    };
+
+    // Entities
+    let woodPiles = [];
+    let tarpItems = [];
+    let flyingBeetles = [];
+    let floatingTexts = [];
+    let particles = [];
+    let streetTrees = [];
+    let afforestationTrees = [];
+
+    // Input State
+    const keys = {};
+    let pointerTarget = null;
+    let isPointerDown = false;
+
+    // Initialize Decorative & Interactive Trees on the Map
+    function initMapTrees() {
+        streetTrees = [
+            { x: 52, y: 55, type: 'american', infected: 0 },
+            { x: 165, y: 45, type: 'american', infected: 0 },
+            { x: 265, y: 50, type: 'siberian', infected: 0 },
+            { x: 45, y: 165, type: 'american', infected: 0 },
+            { x: 175, y: 195, type: 'siberian', infected: 0 },
+            { x: 395, y: 175, type: 'american', infected: 0 },
+            { x: 398, y: 315, type: 'siberian', infected: 0 },
+            { x: 168, y: 445, type: 'american', infected: 0 },
+            { x: 255, y: 525, type: 'american', infected: 0 },
+            { x: 175, y: 615, type: 'siberian', infected: 0 }
+        ];
+
+        afforestationTrees = [];
+        const az = zones.afforestation;
+        const offsets = [
+            [24, 26], [62, 22], [102, 28],
+            [20, 56], [56, 52], [94, 58],
+            [35, 82], [78, 80], [112, 78]
+        ];
+        offsets.forEach(([ox, oy], idx) => {
+            afforestationTrees.push({
+                x: az.x + ox,
+                y: az.y + oy,
+                type: idx % 2 === 0 ? 'american' : 'siberian',
+                infected: 0
+            });
+        });
+    }
+
+    // Utility: Floating Text Notification
+    function addFloatingText(text, x, y, color = '#ffffff', size = 15) {
+        floatingTexts.push({
+            text,
+            x,
+            y,
+            vy: -38,
+            life: 1.5,
+            maxLife: 1.5,
+            color,
+            size
+        });
+    }
+
+    // Utility: Particle Burst
+    function spawnParticles(x, y, color, count = 14) {
+        for (let i = 0; i < count; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 30 + Math.random() * 95;
+            particles.push({
+                x,
+                y,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                life: 0.5 + Math.random() * 0.4,
+                maxLife: 0.9,
+                color,
+                size: 2.5 + Math.random() * 3
+            });
+        }
+    }
+
+    // Spawn a Beetle Flying Toward a Target Tree
+    function spawnBeetleSwarm(fromX, fromY, count = 4, targetAfforestation = false) {
+        const pool = targetAfforestation ? afforestationTrees : streetTrees;
+        for (let i = 0; i < count; i++) {
+            const target = pool[Math.floor(Math.random() * pool.length)];
+            flyingBeetles.push({
+                x: fromX + (Math.random() - 0.5) * 18,
+                y: fromY + (Math.random() - 0.5) * 18,
+                target,
+                speed: 75 + Math.random() * 35,
+                wobble: Math.random() * Math.PI * 2
+            });
+        }
+    }
+
+    // Spawn Downed Elm Wood Pile on Safe Street Spots
+    function spawnWoodPile() {
+        if (woodPiles.length >= 6) return;
+
+        const validSpots = [
+            { x: 155, y: 120 }, { x: 255, y: 115 }, { x: 350, y: 145 },
+            { x: 165, y: 265 }, { x: 285, y: 245 }, { x: 365, y: 270 },
+            { x: 170, y: 375 }, { x: 275, y: 390 }, { x: 355, y: 425 },
+            { x: 175, y: 525 }, { x: 245, y: 585 }, { x: 75, y: 215 }
+        ];
+
+        // Filter out spots too close to existing piles or truck
+        const openSpots = validSpots.filter(s => {
+            const nearPile = woodPiles.some(p => Math.hypot(p.x - s.x, p.y - s.y) < 42);
+            const nearTruck = Math.hypot(truck.x - s.x, truck.y - s.y) < 48;
+            return !nearPile && !nearTruck;
+        });
+
+        if (openSpots.length === 0) return;
+        const spot = openSpots[Math.floor(Math.random() * openSpots.length)];
+        const isAmerican = Math.random() < 0.52;
+
+        woodPiles.push({
+            x: spot.x,
+            y: spot.y,
+            type: isAmerican ? 'american' : 'siberian',
+            age: 0,
+            emergeTick: 0
+        });
+    }
+
+    // Spawn Tarp Power-Up
+    function spawnTarp() {
+        if (tarpItems.length >= 1) return;
+        const spots = [
+            { x: 225, y: 175 },
+            { x: 225, y: 340 },
+            { x: 225, y: 495 }
+        ];
+        const spot = spots[Math.floor(Math.random() * spots.length)];
+        tarpItems.push({
+            x: spot.x,
+            y: spot.y,
+            bob: 0
+        });
+    }
+
+    // Check Zone Overlap
+    function getOverlappingZone(x, y) {
+        for (const key of Object.keys(zones)) {
+            const z = zones[key];
+            if (x >= z.x - 10 && x <= z.x + z.w + 10 && y >= z.y - 10 && y <= z.y + z.h + 10) {
+                return z;
+            }
+        }
+        return null;
+    }
+
+    // Find Nearest Wood Pile Within Pickup Range
+    function getNearestWoodPile(range = 42) {
+        let best = null;
+        let bestDist = range;
+        for (const p of woodPiles) {
+            const d = Math.hypot(truck.x - p.x, truck.y - p.y);
+            if (d < bestDist) {
+                bestDist = d;
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    // Adjust Canopy Health & Score Safely
+    function modifyCanopy(delta) {
+        state.canopyHealth = Math.max(0, Math.min(100, state.canopyHealth + delta));
+        if (state.canopyHealth <= 0 && state.running) {
+            endGame('CANOPY WIPED OUT!');
+        }
+    }
+
+    function modifyScore(delta) {
+        state.score += delta;
+        if (delta < 0) {
+            state.totalFines += Math.abs(delta);
+        }
+    }
+
+    // Handle Load / Drop Action Button or Spacebar
+    function triggerAction() {
+        if (!state.running) return;
+
+        // Case 1: Truck is Empty -> Try Picking Up Nearby Elm Wood
+        if (!truck.cargo) {
+            const pile = getNearestWoodPile(46);
+            if (pile) {
+                truck.cargo = {
+                    type: pile.type,
+                    age: pile.age
+                };
+                woodPiles = woodPiles.filter(p => p !== pile);
+                const label = pile.type === 'american' ? 'LOADED AMERICAN ELM!' : 'LOADED SIBERIAN ELM!';
+                addFloatingText(label, truck.x, truck.y - 24, '#93c5fd', 13);
+                spawnParticles(truck.x, truck.y, '#93c5fd', 8);
+            } else {
+                addFloatingText('Drive closer to elm wood!', truck.x, truck.y - 20, '#94a3b8', 12);
+            }
+            return;
+        }
+
+        // Case 2: Truck is Carrying Wood -> Check Drop Zone
+        const zone = getOverlappingZone(truck.x, truck.y);
+        const cargo = truck.cargo;
+
+        if (zone && zone.id === 'landfill') {
+            // SAFE LANDFILL DELIVERY!
+            const isAtRisk = cargo.age >= 8;
+            const basePts = isAtRisk ? 750 : 500;
+            state.combo += 1;
+            const comboBonus = state.combo > 1 ? (state.combo - 1) * 100 : 0;
+            const totalGain = basePts + comboBonus;
+
+            modifyScore(totalGain);
+            modifyCanopy(isAtRisk ? 2 : 5);
+
+            if (cargo.type === 'american') state.americanSaved++;
+            else state.siberianSaved++;
+
+            const tag = isAtRisk ? `CONTAINMENT SAVE +$${totalGain}!` : `SAFE LANDFILL +$${totalGain}!`;
+            addFloatingText(tag, truck.x - 20, truck.y - 18, '#34d399', 15);
+            if (state.combo > 1) {
+                addFloatingText(`${state.combo}x STREAK!`, truck.x - 10, truck.y - 36, '#fde047', 13);
+            }
+            spawnParticles(truck.x, truck.y, '#10b981', 18);
+            truck.cargo = null;
+
+        } else if (zone && zone.id === 'shed') {
+            // TEMPTATION TRAP: BACKYARD FIREWOOD SHED
+            state.combo = 0;
+            state.score += 250; // Decoy bonus
+            state.firewoodActive = true;
+            state.firewoodBombTimer = 10.0;
+            truck.cargo = null;
+
+            addFloatingText('+$250 FREE HEAT DECOY!', zone.x + 52, zone.y - 10, '#fbbf24', 14);
+            addFloatingText('BEETLE BOMB ARMED (10s)!', zone.x + 52, zone.y + 8, '#f87171', 12);
+            spawnParticles(zone.x + 52, zone.y + 38, '#f59e0b', 14);
+
+        } else if (zone && zone.id === 'compost') {
+            // TEMPTATION TRAP: COMPOST / GREEN BIN
+            state.combo = 0;
+            modifyScore(-500);
+            modifyCanopy(-5);
+            state.screenShake = 0.35;
+
+            addFloatingText('-$500 BYLAW FINE!', zone.x + 57, zone.y - 14, '#f87171', 16);
+            addFloatingText('LOAD REJECTED!', zone.x + 57, zone.y + 4, '#38bdf8', 13);
+            spawnParticles(truck.x, truck.y, '#ef4444', 18);
+
+            // Reject load back onto the street nearby
+            woodPiles.push({
+                x: Math.min(W - 40, truck.x + 36),
+                y: Math.max(40, truck.y - 24),
+                type: cargo.type,
+                age: cargo.age + 2,
+                emergeTick: 0
+            });
+            truck.cargo = null;
+
+        } else if (zone && zone.id === 'afforestation') {
+            // WORST TRAP: AFFORESTATION AREA DUMPING
+            state.combo = 0;
+            modifyScore(-2500);
+            modifyCanopy(-40);
+            state.screenShake = 0.65;
+            truck.cargo = null;
+
+            // Infect every tree in the afforestation grove in a chain reaction
+            afforestationTrees.forEach(t => {
+                t.infected = 1.0;
+            });
+            spawnBeetleSwarm(zone.x + 65, zone.y + 50, 12, false);
+
+            addFloatingText('-$2,500 ENVIRONMENTAL PENALTY!', W * 0.5, H * 0.45, '#ef4444', 17);
+            addFloatingText('AFFORESTATION OUTBREAK (-40% CANOPY)!', W * 0.5, H * 0.50, '#fca5a5', 14);
+            spawnParticles(zone.x + 65, zone.y + 50, '#ef4444', 32);
+
+        } else {
+            // Dropping on the street
+            woodPiles.push({
+                x: truck.x,
+                y: truck.y,
+                type: cargo.type,
+                age: cargo.age,
+                emergeTick: 0
+            });
+            addFloatingText('Dropped on street (Timer active!)', truck.x, truck.y - 20, '#cbd5e1', 12);
+            truck.cargo = null;
+        }
+    }
+
+    // Start / Reset Game
+    function startGame() {
+        state = {
+            running: true,
+            timeLeft: 90,
+            canopyHealth: 100,
+            score: 0,
+            combo: 0,
+            seasonTimer: 0,
+            isSummer: true,
+            americanSaved: 0,
+            siberianSaved: 0,
+            totalFines: 0,
+            spawnTimer: 1.0,
+            tarpSpawnTimer: 6.0,
+            screenShake: 0,
+            firewoodBombTimer: 0,
+            firewoodActive: false
+        };
+
+        truck.x = W * 0.5;
+        truck.y = H * 0.52;
+        truck.angle = -Math.PI / 2;
+        truck.cargo = null;
+        truck.tarpTimer = 0;
+
+        woodPiles = [];
+        tarpItems = [];
+        flyingBeetles = [];
+        floatingTexts = [];
+        particles = [];
+        pointerTarget = null;
+        isPointerDown = false;
+
+        initMapTrees();
+        spawnWoodPile();
+        spawnWoodPile();
+        spawnWoodPile();
+
+        startOverlay.classList.add('hidden');
+        gameoverOverlay.classList.add('hidden');
+        updateHUD();
+    }
+
+    // End Game & Show Civic Report Card
+    function endGame(reasonTitle) {
+        state.running = false;
+        document.getElementById('end-subtitle').textContent = reasonTitle;
+        document.getElementById('rep-american').textContent = `${state.americanSaved} Loads`;
+        document.getElementById('rep-siberian').textContent = `${state.siberianSaved} Loads`;
+        document.getElementById('rep-canopy').textContent = `${Math.ceil(state.canopyHealth)}%`;
+        document.getElementById('rep-fines').textContent = `-$${state.totalFines.toLocaleString()}`;
+
+        const netSign = state.score < 0 ? '-' : '';
+        document.getElementById('rep-total').textContent = `${netSign}$${Math.abs(state.score).toLocaleString()}`;
+        document.getElementById('rep-total').style.color = state.score >= 0 ? '#065f46' : '#dc2626';
+
+        const ratingEl = document.getElementById('rep-rating');
+        const ledgerCard = document.getElementById('ledger-card');
+
+        if (state.canopyHealth <= 0 || state.score <= -1500) {
+            ratingEl.textContent = 'BEETLE SUPER-SPREADER';
+            ratingEl.style.background = '#fee2e2';
+            ratingEl.style.color = '#991b1b';
+            ledgerCard.style.borderTopColor = '#ef4444';
+        } else if (state.totalFines === 0 && state.canopyHealth >= 85 && state.score >= 2500) {
+            ratingEl.textContent = 'MODEL SASKATOON CITIZEN';
+            ratingEl.style.background = '#d1fae5';
+            ratingEl.style.color = '#065f46';
+            ledgerCard.style.borderTopColor = '#10b981';
+        } else if (state.score >= 1000) {
+            ratingEl.textContent = 'URBAN FOREST PROTECTOR';
+            ratingEl.style.background = '#dbeafe';
+            ratingEl.style.color = '#1e40af';
+            ledgerCard.style.borderTopColor = '#3b82f6';
+        } else {
+            ratingEl.textContent = 'ROOKIE ARBORIST — WATCH THOSE TRAPS';
+            ratingEl.style.background = '#fef3c7';
+            ratingEl.style.color = '#92400e';
+            ledgerCard.style.borderTopColor = '#f59e0b';
+        }
+
+        gameoverOverlay.classList.remove('hidden');
+    }
+
+    // Update Top HUD & Contextual Button Glow
+    function updateHUD() {
+        const hp = Math.ceil(state.canopyHealth);
+        healthPctEl.textContent = `${hp}%`;
+        healthBarFillEl.style.width = `${hp}%`;
+
+        if (hp > 60) {
+            healthBarFillEl.style.background = 'linear-gradient(90deg, #10b981, #34d399)';
+            healthPctEl.style.color = '#34d399';
+        } else if (hp > 30) {
+            healthBarFillEl.style.background = 'linear-gradient(90deg, #f59e0b, #fbbf24)';
+            healthPctEl.style.color = '#fbbf24';
+        } else {
+            healthBarFillEl.style.background = 'linear-gradient(90deg, #dc2626, #f87171)';
+            healthPctEl.style.color = '#f87171';
+        }
+
+        const sign = state.score < 0 ? '-' : '';
+        scoreValEl.textContent = `${sign}$${Math.abs(state.score).toLocaleString()}`;
+        scoreValEl.style.color = state.score >= 0 ? '#34d399' : '#f87171';
+
+        timerValEl.textContent = `${Math.ceil(state.timeLeft)}s`;
+        timerValEl.style.color = state.timeLeft <= 15 ? '#f87171' : '#f8fafc';
+
+        // Contextual Action Button Styling
+        actionBtn.className = '';
+        if (!truck.cargo) {
+            const nearPile = getNearestWoodPile(46);
+            if (nearPile) {
+                actionBtn.textContent = `LOAD ${nearPile.type.toUpperCase()} ELM`;
+                actionBtn.classList.add('glow-pickup');
+            } else {
+                actionBtn.textContent = 'DRIVE TO ELM PILE';
+            }
+        } else {
+            const zone = getOverlappingZone(truck.x, truck.y);
+            if (zone && zone.id === 'landfill') {
+                actionBtn.textContent = 'UNLOAD AT LANDFILL (+$)';
+                actionBtn.classList.add('glow-safe');
+            } else if (zone && (zone.id === 'shed' || zone.id === 'compost' || zone.id === 'afforestation')) {
+                actionBtn.textContent = `WARNING: ${zone.label}!`;
+                actionBtn.classList.add('glow-danger');
+            } else {
+                actionBtn.textContent = 'HAUL TO LANDFILL ↗';
+            }
+        }
+    }
+
+    // Main Simulation Update
+    function update(dt) {
+        if (!state.running) return;
+
+        // Countdown Timer
+        state.timeLeft -= dt;
+        if (state.timeLeft <= 0) {
+            state.timeLeft = 0;
+            updateHUD();
+            endGame('90-SECOND SHIFT COMPLETE!');
+            return;
+        }
+
+        // Screen Shake Decay
+        if (state.screenShake > 0) {
+            state.screenShake = Math.max(0, state.screenShake - dt);
+        }
+
+        // Seasonal Cycle (Every 20 seconds)
+        state.seasonTimer += dt;
+        if (state.seasonTimer >= 20) {
+            state.seasonTimer = 0;
+            state.isSummer = !state.isSummer;
+            if (state.isSummer) {
+                seasonBannerEl.textContent = 'APR–AUG: PRUNING BAN • HIGH BEETLE RISK (1.5x TIMER)';
+                seasonBannerEl.className = 'season-summer';
+                addFloatingText('SPRING/SUMMER: BEETLES ACTIVE!', W * 0.5, 45, '#fca5a5', 14);
+            } else {
+                seasonBannerEl.textContent = 'SEP–MAR: DORMANT SEASON • FAST SPAWNS / FIREWOOD TRAP';
+                seasonBannerEl.className = 'season-winter';
+                addFloatingText('FALL/WINTER: BEETLES DORMANT IN TRANSIT!', W * 0.5, 45, '#7dd3fc', 13);
+            }
+        }
+
+        // Truck Movement (Keyboard + Touch Drag)
+        let moveX = 0;
+        let moveY = 0;
+
+        if (keys['ArrowUp'] || keys['KeyW']) moveY -= 1;
+        if (keys['ArrowDown'] || keys['KeyS']) moveY += 1;
+        if (keys['ArrowLeft'] || keys['KeyA']) moveX -= 1;
+        if (keys['ArrowRight'] || keys['KeyD']) moveX += 1;
+
+        if (moveX !== 0 || moveY !== 0) {
+            const len = Math.hypot(moveX, moveY);
+            moveX /= len;
+            moveY /= len;
+            pointerTarget = null;
+        } else if (isPointerDown && pointerTarget) {
+            const dx = pointerTarget.x - truck.x;
+            const dy = pointerTarget.y - truck.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 8) {
+                moveX = dx / dist;
+                moveY = dy / dist;
+            }
+        }
+
+        // American Elm logs are heavier (-15% speed)
+        const speedMult = (truck.cargo && truck.cargo.type === 'american') ? 0.85 : 1.0;
+        const speed = truck.baseSpeed * speedMult;
+
+        if (moveX !== 0 || moveY !== 0) {
+            truck.x += moveX * speed * dt;
+            truck.y += moveY * speed * dt;
+            truck.angle = Math.atan2(moveY, moveX);
+        }
+
+        // Keep Truck Inside Playfield Bounds
+        truck.x = Math.max(24, Math.min(W - 24, truck.x));
+        truck.y = Math.max(24, Math.min(H - 24, truck.y));
+
+        // Tarp Power-Up Timer & Pickup Check
+        if (truck.tarpTimer > 0) {
+            truck.tarpTimer = Math.max(0, truck.tarpTimer - dt);
+        }
+
+        tarpItems.forEach((t, idx) => {
+            t.bob += dt * 4;
+            if (Math.hypot(truck.x - t.x, truck.y - t.y) < 34) {
+                truck.tarpTimer = 12.0;
+                modifyScore(200);
+                addFloatingText('TARP SECURED! +$200 (12s FREEZE)', truck.x, truck.y - 24, '#38bdf8', 14);
+                spawnParticles(t.x, t.y, '#38bdf8', 14);
+                tarpItems.splice(idx, 1);
+            }
+        });
+
+        // Beetle Timer Rate Modifier
+        const seasonRate = state.isSummer ? 1.5 : 0.75;
+
+        // Update Carried Wood Infestation Timer
+        if (truck.cargo) {
+            // Dormant winter pauses timer while driving; Tarp freezes timer anytime
+            const transitPaused = (!state.isSummer) || (truck.tarpTimer > 0);
+            if (!transitPaused) {
+                truck.cargo.age += dt * seasonRate;
+            }
+            if (truck.cargo.age >= 15) {
+                // Active swarm escaping truck bed!
+                truck.cargo.emergeTick = (truck.cargo.emergeTick || 0) + dt;
+                if (truck.cargo.emergeTick >= 2.2) {
+                    truck.cargo.emergeTick = 0;
+                    modifyCanopy(-2);
+                    spawnBeetleSwarm(truck.x, truck.y, 2, false);
+                    addFloatingText('BEETLES ESCAPING TRUCK! (-2%)', truck.x, truck.y - 24, '#f87171', 12);
+                }
+            }
+        }
+
+        // Update Ground Wood Piles
+        for (const p of woodPiles) {
+            p.age += dt * seasonRate;
+            if (p.age >= 15) {
+                p.emergeTick += dt;
+                if (p.emergeTick >= 2.5) {
+                    p.emergeTick = 0;
+                    const dmg = p.type === 'american' ? -3 : -2;
+                    modifyCanopy(dmg);
+                    spawnBeetleSwarm(p.x, p.y, 3, false);
+                }
+            }
+        }
+
+        // Firewood Shed Ticking Bomb Logic
+        if (state.firewoodActive) {
+            state.firewoodBombTimer -= dt;
+            if (state.firewoodBombTimer <= 0) {
+                state.firewoodActive = false;
+                state.firewoodBombTimer = 0;
+                state.screenShake = 0.55;
+
+                modifyScore(-1500);
+                modifyCanopy(-25);
+
+                const sz = zones.shed;
+                spawnBeetleSwarm(sz.x + 52, sz.y + 38, 10, false);
+                addFloatingText('FIREWOOD BEETLE OUTBREAK!', sz.x + 95, sz.y - 10, '#ef4444', 16);
+                addFloatingText('-$1,500 BILL • -25% CANOPY!', sz.x + 95, sz.y + 10, '#fca5a5', 14);
+                spawnParticles(sz.x + 52, sz.y + 38, '#ef4444', 26);
+            }
+        }
+
+        // Spawn Wood Piles & Tarps Periodically
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+            spawnWoodPile();
+            state.spawnTimer = state.isSummer ? 4.4 : 3.2; // Faster spawns in winter/fall
+        }
+
+        state.tarpSpawnTimer -= dt;
+        if (state.tarpSpawnTimer <= 0) {
+            spawnTarp();
+            state.tarpSpawnTimer = 14.0;
+        }
+
+        // Update Flying Beetles
+        for (let i = flyingBeetles.length - 1; i >= 0; i--) {
+            const b = flyingBeetles[i];
+            b.wobble += dt * 14;
+            const dx = b.target.x - b.x;
+            const dy = b.target.y - b.y;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist < 8) {
+                b.target.infected = Math.min(1, b.target.infected + 0.45);
+                spawnParticles(b.x, b.y, '#ef4444', 5);
+                flyingBeetles.splice(i, 1);
+            } else {
+                b.x += (dx / dist) * b.speed * dt + Math.cos(b.wobble) * 0.9;
+                b.y += (dy / dist) * b.speed * dt + Math.sin(b.wobble) * 0.9;
+            }
+        }
+
+        // Update Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const pt = particles[i];
+            pt.x += pt.vx * dt;
+            pt.y += pt.vy * dt;
+            pt.life -= dt;
+            if (pt.life <= 0) particles.splice(i, 1);
+        }
+
+        // Update Floating Texts
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            const ft = floatingTexts[i];
+            ft.y += ft.vy * dt;
+            ft.life -= dt;
+            if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        updateHUD();
+    }
+
+    // Helper: Rounded Rectangle Path
+    function roundRect(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+    }
+
+    // Render Saskatoon Stylized Map
+    function drawMap() {
+        // Boulevard Grass Base
+        ctx.fillStyle = '#243629';
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle Grid Texture
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x < W; x += 30) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+        }
+        for (let y = 0; y < H; y += 30) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        }
+
+        // South Saskatchewan River (Diagonal Strip)
+        ctx.save();
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 54;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-30, H * 0.25);
+        ctx.quadraticCurveTo(W * 0.45, H * 0.30, W + 30, H * 0.14);
+        ctx.stroke();
+
+        // River Inner Current Highlight
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 22;
+        ctx.stroke();
+
+        // River Label
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.fillText('SOUTH SASKATCHEWAN RIVER', 22, H * 0.24);
+        ctx.restore();
+
+        // Stylized Saskatoon Avenue & Street Network
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 34;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Main North-South Avenue (with Bridge over River)
+        ctx.beginPath();
+        ctx.moveTo(W * 0.5, 30);
+        ctx.lineTo(W * 0.5, H - 30);
+        ctx.stroke();
+
+        // East-West Cross Streets
+        ctx.beginPath();
+        ctx.moveTo(45, H * 0.42);
+        ctx.lineTo(W - 45, H * 0.42);
+        ctx.moveTo(45, H * 0.72);
+        ctx.lineTo(W - 45, H * 0.72);
+        ctx.moveTo(W * 0.5, 55);
+        ctx.lineTo(W - 65, 55);
+        ctx.stroke();
+
+        // Dashed Yellow Centerlines
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.moveTo(W * 0.5, 35);
+        ctx.lineTo(W * 0.5, H - 35);
+        ctx.moveTo(50, H * 0.42);
+        ctx.lineTo(W - 50, H * 0.42);
+        ctx.moveTo(50, H * 0.72);
+        ctx.lineTo(W - 50, H * 0.72);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Bridge Deck & Railings across River
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(W * 0.5 - 22, H * 0.20, 44, 58);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(W * 0.5 - 22, H * 0.20, 44, 58);
+    }
+
+    // Render Drop Zones (Landfill & 3 Temptation Traps)
+    function drawZones() {
+        // 1. Top-Right: City Landfill (Safe Goal)
+        const lf = zones.landfill;
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+        roundRect(lf.x, lf.y, lf.w, lf.h, 10);
+        ctx.fill();
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Municipal Gate Stripes
+        ctx.fillStyle = '#065f46';
+        roundRect(lf.x + 8, lf.y + 8, lf.w - 16, 20, 4);
+        ctx.fill();
+        ctx.fillStyle = '#6ee7b7';
+        ctx.font = '900 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('CITY LANDFILL', lf.x + lf.w / 2, lf.y + 21);
+
+        ctx.fillStyle = '#d1fae5';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.fillText('SAFE ELM DROP', lf.x + lf.w / 2, lf.y + 44);
+        ctx.fillStyle = '#34d399';
+        ctx.font = '900 11px sans-serif';
+        ctx.fillText('+$500 / +$750', lf.x + lf.w / 2, lf.y + 62);
+
+        // 2. Mid-Left: Backyard Firewood Shed (Decoy Trap)
+        const sh = zones.shed;
+        ctx.fillStyle = state.firewoodActive ? 'rgba(239, 68, 68, 0.35)' : 'rgba(245, 158, 11, 0.22)';
+        roundRect(sh.x, sh.y, sh.w, sh.h, 10);
+        ctx.fill();
+        ctx.strokeStyle = state.firewoodActive ? '#ef4444' : '#f59e0b';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Shed Roof Visual
+        ctx.fillStyle = '#78350f';
+        roundRect(sh.x + 12, sh.y + 8, sh.w - 24, 18, 4);
+        ctx.fill();
+        ctx.fillStyle = '#fde68a';
+        ctx.font = '900 9.5px sans-serif';
+        ctx.fillText('FIREWOOD SHED', sh.x + sh.w / 2, sh.y + 20);
+
+        if (state.firewoodActive) {
+            ctx.fillStyle = '#fca5a5';
+            ctx.font = '900 12px sans-serif';
+            ctx.fillText(`BOMB: ${state.firewoodBombTimer.toFixed(1)}s!`, sh.x + sh.w / 2, sh.y + 44);
+            ctx.font = 'bold 9px sans-serif';
+            ctx.fillText('BEETLES HATCHING!', sh.x + sh.w / 2, sh.y + 60);
+        } else {
+            ctx.fillStyle = '#fef3c7';
+            ctx.font = 'bold 9px sans-serif';
+            ctx.fillText('+$250 DECOY', sh.x + sh.w / 2, sh.y + 43);
+            ctx.fillStyle = '#fca5a5';
+            ctx.font = '800 8.5px sans-serif';
+            ctx.fillText('TRAP: -$1,500 BOMB', sh.x + sh.w / 2, sh.y + 58);
+        }
+
+        // 3. Bottom-Left: Compost / Green Bin
+        const cp = zones.compost;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
+        roundRect(cp.x, cp.y, cp.w, cp.h, 10);
+        ctx.fill();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.fillStyle = '#0369a1';
+        roundRect(cp.x + 8, cp.y + 8, cp.w - 16, 18, 4);
+        ctx.fill();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.font = '900 9.5px sans-serif';
+        ctx.fillText('GREEN BIN / COMPOST', cp.x + cp.w / 2, cp.y + 20);
+
+        ctx.fillStyle = '#bae6fd';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.fillText('NO ELM BRANCHES!', cp.x + cp.w / 2, cp.y + 44);
+        ctx.fillStyle = '#fca5a5';
+        ctx.font = '800 9px sans-serif';
+        ctx.fillText('-$500 FINE + REJECT', cp.x + cp.w / 2, cp.y + 60);
+
+        // 4. Bottom-Right: Afforestation Area (Dense Elm Grove)
+        const af = zones.afforestation;
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
+        roundRect(af.x, af.y, af.w, af.h, 12);
+        ctx.fill();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Draw Dense Elm Trees inside Afforestation Area
+        afforestationTrees.forEach(t => drawTreeIcon(t.x, t.y, t.type, t.infected, 11));
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+        roundRect(af.x + 6, af.y + af.h - 28, af.w - 12, 23, 5);
+        ctx.fill();
+        ctx.fillStyle = '#fca5a5';
+        ctx.font = '900 8.5px sans-serif';
+        ctx.fillText('AFFORESTATION AREA', af.x + af.w / 2, af.y + af.h - 17);
+        ctx.fillStyle = '#ef4444';
+        ctx.font = '800 8px sans-serif';
+        ctx.fillText('DO NOT DUMP (-$2,500)', af.x + af.w / 2, af.y + af.h - 7);
+
+        ctx.textAlign = 'left';
+    }
+
+    // Draw Street & Afforestation Elm Trees
+    function drawTreeIcon(x, y, type, infected, r = 14) {
+        ctx.save();
+        // Canopy Shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+        ctx.beginPath();
+        ctx.arc(x + 2, y + 3, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Healthy vs Infected Tint
+        let fill = type === 'american' ? '#15803d' : '#4d7c0f';
+        if (infected > 0.3) fill = '#b45309';
+        if (infected > 0.7) fill = '#991b1b';
+
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Inner Foliage Highlight
+        ctx.fillStyle = infected > 0.5 ? 'rgba(239, 68, 68, 0.35)' : 'rgba(134, 239, 172, 0.25)';
+        ctx.beginPath();
+        ctx.arc(x - r * 0.25, y - r * 0.25, r * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // Draw Downed Elm Wood Piles + Beetle Infestation Ring
+    function drawWoodPiles() {
+        for (const p of woodPiles) {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+
+            // Infestation Status Ring (0-8s Green, 8-15s Yellow, 15s+ Red)
+            let ringColor = '#10b981';
+            let maxRing = 8;
+            let progress = Math.min(1, p.age / 8);
+
+            if (p.age >= 15) {
+                ringColor = '#ef4444';
+                progress = 1;
+            } else if (p.age >= 8) {
+                ringColor = '#f59e0b';
+                progress = (p.age - 8) / 7;
+            }
+
+            // Ring Background
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(0, 0, 21, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Active Timer Arc
+            ctx.strokeStyle = ringColor;
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+            ctx.stroke();
+
+            // Wood Graphic: American Elm Logs vs Siberian Elm Brush
+            if (p.type === 'american') {
+                // Thick Stacked Elm Logs
+                ctx.fillStyle = '#78350f';
+                roundRect(-13, -7, 26, 7, 3); ctx.fill();
+                ctx.fillStyle = '#92400e';
+                roundRect(-11, 1, 24, 7, 3); ctx.fill();
+                // Cut End Rings
+                ctx.fillStyle = '#fde68a';
+                ctx.beginPath(); ctx.arc(11, -3.5, 2.5, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(11, 4.5, 2.5, 0, Math.PI * 2); ctx.fill();
+            } else {
+                // Siberian Elm Tangled Brush & Twigs
+                ctx.strokeStyle = '#a16207';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(-12, 8); ctx.lineTo(12, -8);
+                ctx.moveTo(-10, -7); ctx.lineTo(11, 7);
+                ctx.moveTo(0, -11); ctx.lineTo(0, 11);
+                ctx.stroke();
+
+                ctx.fillStyle = '#65a30d';
+                ctx.beginPath(); ctx.arc(-6, -4, 4, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(7, 3, 4, 0, Math.PI * 2); ctx.fill();
+            }
+
+            // Orbiting Beetles at 8s+
+            if (p.age >= 8) {
+                const beetleCount = p.age >= 15 ? 4 : 2;
+                const t = performance.now() / 220;
+                ctx.fillStyle = '#111827';
+                for (let i = 0; i < beetleCount; i++) {
+                    const a = t + (i * Math.PI * 2) / beetleCount;
+                    const bx = Math.cos(a) * 18;
+                    const by = Math.sin(a) * 18;
+                    ctx.beginPath();
+                    ctx.arc(bx, by, 2.6, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.arc(bx, by, 1.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#111827';
+                }
+            }
+
+            // Species Label Pill
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            roundRect(-24, 15, 48, 12, 3);
+            ctx.fill();
+            ctx.fillStyle = p.type === 'american' ? '#fde68a' : '#bef264';
+            ctx.font = '800 7.5px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(p.type === 'american' ? 'AMER ELM' : 'SIB ELM', 0, 23.5);
+            ctx.textAlign = 'left';
+
+            ctx.restore();
+        }
+    }
+
+    // Draw Tarp Power-Ups
+    function drawTarps() {
+        for (const t of tarpItems) {
+            const yOff = Math.sin(t.bob) * 3;
+            ctx.save();
+            ctx.translate(t.x, t.y + yOff);
+
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+            ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
+
+            ctx.fillStyle = '#0284c7';
+            roundRect(-11, -9, 22, 18, 4);
+            ctx.fill();
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 8px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('TARP', 0, 3);
+            ctx.textAlign = 'left';
+            ctx.restore();
+        }
+    }
+
+    // Draw Player Arborist Pickup Truck
+    function drawTruck() {
+        ctx.save();
+        ctx.translate(truck.x, truck.y);
+
+        // Touch Destination Line
+        if (isPointerDown && pointerTarget) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(147, 197, 253, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(pointerTarget.x - truck.x, pointerTarget.y - truck.y);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        ctx.rotate(truck.angle);
+
+        // Truck Shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        roundRect(-20, -11, 42, 26, 6);
+        ctx.fill();
+
+        // Truck Bed (Rear)
+        ctx.fillStyle = '#475569';
+        roundRect(-20, -12, 24, 24, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Truck Cab (Front - Municipal White & Green Stripe)
+        ctx.fillStyle = '#f8fafc';
+        roundRect(2, -11, 18, 22, 5);
+        ctx.fill();
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(4, -11, 5, 22);
+
+        // Windshield
+        ctx.fillStyle = '#0f172a';
+        roundRect(11, -8, 6, 16, 2);
+        ctx.fill();
+
+        // Headlights
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(19, -9, 2, 4);
+        ctx.fillRect(19, 5, 2, 4);
+
+        // Cargo in Truck Bed
+        if (truck.cargo) {
+            if (truck.cargo.type === 'american') {
+                ctx.fillStyle = '#92400e';
+                roundRect(-17, -9, 17, 7, 2); ctx.fill();
+                roundRect(-17, 2, 17, 7, 2); ctx.fill();
+            } else {
+                ctx.fillStyle = '#65a30d';
+                ctx.beginPath(); ctx.arc(-9, 0, 8, 0, Math.PI * 2); ctx.fill();
+            }
+
+            // Blue Tarp Cover if Tarp Power-up Active
+            if (truck.tarpTimer > 0) {
+                ctx.fillStyle = 'rgba(14, 165, 233, 0.85)';
+                roundRect(-19, -11, 21, 22, 3);
+                ctx.fill();
+                ctx.strokeStyle = '#e0f2fe';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
+        }
+
+        ctx.restore();
+
+        // Carried Wood Timer Badge Above Truck
+        if (truck.cargo) {
+            const age = truck.cargo.age;
+            let badgeColor = '#10b981';
+            if (truck.tarpTimer > 0) badgeColor = '#38bdf8';
+            else if (age >= 15) badgeColor = '#ef4444';
+            else if (age >= 8) badgeColor = '#f59e0b';
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+            roundRect(truck.x - 28, truck.y - 34, 56, 14, 4);
+            ctx.fill();
+            ctx.strokeStyle = badgeColor;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.fillStyle = badgeColor;
+            ctx.font = '900 8.5px sans-serif';
+            ctx.textAlign = 'center';
+            const statusText = truck.tarpTimer > 0
+                ? `TARP ${truck.tarpTimer.toFixed(0)}s`
+                : (age >= 15 ? 'SWARMING!' : `${Math.max(0, 15 - age).toFixed(0)}s SAFE`);
+            ctx.fillText(statusText, truck.x, truck.y - 24);
+            ctx.textAlign = 'left';
+        }
+    }
+
+    // Draw Flying Beetles, Particles & Floating Texts
+    function drawEffects() {
+        // Street Trees
+        streetTrees.forEach(t => drawTreeIcon(t.x, t.y, t.type, t.infected, 15));
+
+        // Flying Beetles
+        for (const b of flyingBeetles) {
+            ctx.fillStyle = '#090d16';
+            ctx.beginPath(); ctx.arc(b.x, b.y, 3.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath(); ctx.arc(b.x, b.y, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Particles
+        for (const pt of particles) {
+            ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+            ctx.fillStyle = pt.color;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Floating Texts
+        ctx.textAlign = 'center';
+        for (const ft of floatingTexts) {
+            ctx.globalAlpha = Math.min(1, ft.life / 0.4);
+            ctx.font = `900 ${ft.size}px sans-serif`;
+            ctx.strokeStyle = 'rgba(9, 13, 22, 0.9)';
+            ctx.lineWidth = 3.5;
+            ctx.strokeText(ft.text, ft.x, ft.y);
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, ft.x, ft.y);
+        }
+        ctx.globalAlpha = 1;
+        ctx.textAlign = 'left';
+    }
+
+    // Main Render Loop
+    function render() {
+        ctx.save();
+        if (state.screenShake > 0) {
+            const mag = state.screenShake * 12;
+            ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+        }
+
+        drawMap();
+        drawZones();
+        drawWoodPiles();
+        drawTarps();
+        drawTruck();
+        drawEffects();
+
+        ctx.restore();
+    }
+
+    // Fixed-Timestep Animation Loop
+    let lastTime = 0;
+    function gameLoop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+        lastTime = timestamp;
+
+        update(dt);
+        render();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    // Convert Client Touch/Mouse Coordinates to Logical W x H
+    function updatePointerTarget(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        pointerTarget = {
+            x: ((clientX - rect.left) / rect.width) * W,
+            y: ((clientY - rect.top) / rect.height) * H
+        };
+    }
+
+    // Pointer / Touch Events on Canvas
+    canvas.addEventListener('pointerdown', (e) => {
+        if (!state.running) return;
+        isPointerDown = true;
+        updatePointerTarget(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('pointermove', (e) => {
+        if (!isPointerDown || !state.running) return;
+        updatePointerTarget(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('pointerup', () => {
+        isPointerDown = false;
+        pointerTarget = null;
+    });
+
+    // Keyboard Events
+    window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if ((e.code === 'Space' || e.code === 'KeyE') && state.running) {
+            e.preventDefault();
+            triggerAction();
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+    });
+
+    // UI Button Listeners
+    actionBtn.addEventListener('click', triggerAction);
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+
+    // Boot
+    window.onload = () => {
+        resizeCanvas();
+        initMapTrees();
+        render();
+        requestAnimationFrame(gameLoop);
+    };
+})();
+</script>
+</body>
+</html>

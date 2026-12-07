@@ -1,0 +1,16 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//FSAA//friendsareas.ca//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:735bd42b47e33235@friendsareas.ca
+DTSTAMP:20261207T000000Z
+DTSTART;VALUE=DATE:20270320
+SUMMARY:Caring for the Earth\, Feeding the Future
+DESCRIPTION:March 20 or 21. Details: https://www.eventbrite.ca/e/caring-for
+ -the-earth-feeding-the-future-tickets-2001092918788
+URL:https://www.eventbrite.ca/e/caring-for-the-earth-feeding-the-future-tic
+ kets-2001092918788
+END:VEVENT
+END:VCALENDAR

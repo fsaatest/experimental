@@ -1,0 +1,16 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//FSAA//friendsareas.ca//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:2b31aa272edf63c2@friendsareas.ca
+DTSTAMP:20261207T000000Z
+DTSTART:20270422T170000Z
+SUMMARY:Restoring the Earth: The Essential Work of the 21st Century
+DESCRIPTION:11:00 AM CST. Details: https://www.eventbrite.ca/e/restoring-th
+ e-earth-the-essential-work-of-the-21st-century-tickets-2001063475723
+URL:https://www.eventbrite.ca/e/restoring-the-earth-the-essential-work-of-t
+ he-21st-century-tickets-2001063475723
+END:VEVENT
+END:VCALENDAR

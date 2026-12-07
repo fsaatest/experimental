@@ -1,0 +1,16 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//FSAA//friendsareas.ca//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:a1d5c80b169e0f90@friendsareas.ca
+DTSTAMP:20261207T000000Z
+DTSTART:20261114T000000Z
+SUMMARY:Ecological impacts of the pet trade
+DESCRIPTION:7:00 PM EST. Details: https://www.eventbrite.ca/e/ecological-im
+ pacts-of-the-pet-trade-tickets-2002912791075
+URL:https://www.eventbrite.ca/e/ecological-impacts-of-the-pet-trade-tickets
+ -2002912791075
+END:VEVENT
+END:VCALENDAR

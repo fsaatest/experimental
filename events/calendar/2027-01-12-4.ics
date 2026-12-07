@@ -1,0 +1,16 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//FSAA//friendsareas.ca//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:fd500baa76362d3a@friendsareas.ca
+DTSTAMP:20261207T000000Z
+DTSTART:20270112T190000Z
+SUMMARY:Planetary systems and agriculture
+DESCRIPTION:2:00 PM EST. Details: https://www.eventbrite.ca/e/planetary-sys
+ tems-and-agriculture-tickets-2002913734898
+URL:https://www.eventbrite.ca/e/planetary-systems-and-agriculture-tickets-2
+ 002913734898
+END:VEVENT
+END:VCALENDAR

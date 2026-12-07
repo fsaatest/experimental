@@ -1,0 +1,16 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//FSAA//friendsareas.ca//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:3bfe23d82f5f12d5@friendsareas.ca
+DTSTAMP:20261207T000000Z
+DTSTART:20261204T180000Z
+SUMMARY:Conservation Applications of Data Science
+DESCRIPTION:1:00 PM EST. Details: https://www.eventbrite.ca/e/conservation-
+ applications-of-data-science-tickets-2002913555361
+URL:https://www.eventbrite.ca/e/conservation-applications-of-data-science-t
+ ickets-2002913555361
+END:VEVENT
+END:VCALENDAR

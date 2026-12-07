@@ -1,0 +1,16 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//FSAA//friendsareas.ca//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:95bf390a683bfeb0@friendsareas.ca
+DTSTAMP:20261207T000000Z
+DTSTART:20270413T130000Z
+SUMMARY:Nature in Hinduism and conservation of sacred groves
+DESCRIPTION:9:00 AM EDT. Details: https://www.eventbrite.ca/e/nature-in-hin
+ duism-and-conservation-of-sacred-groves-tickets-2002913864285
+URL:https://www.eventbrite.ca/e/nature-in-hinduism-and-conservation-of-sacr
+ ed-groves-tickets-2002913864285
+END:VEVENT
+END:VCALENDAR
