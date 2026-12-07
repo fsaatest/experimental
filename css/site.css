@@ -596,3 +596,45 @@ dialog.pop:not([open]) { display: none !important; }   /* a closed pop-up never 
 .site-footer .fgroups { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
 .site-footer .fgroups a { display: inline-flex; align-items: center; gap: .35rem; }
 .site-footer .fgroups svg { width: 1.1em; height: 1.1em; }
+/* summary cards: title, one short line, "Details +" (full text in the pop-up) */
+.acard .pdesc { margin: .2rem 0 0; color: var(--muted); font-size: .98rem; line-height: 1.45; }
+.pcards.tiers { grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 1rem; }
+.tiers .pcard { border-top: 6px solid var(--sun); }
+.tiers .amount { font-family: var(--display); font-size: clamp(1.8rem, 3.4vw, 2.3rem); font-weight: 800; color: var(--forest); line-height: 1; }
+.tiers h3 small { font: 600 1rem/1.35 var(--body, inherit); color: var(--ink); margin-top: .25rem; }
+.tagline { font-family: var(--display); font-size: 1.2rem; color: var(--forest); max-width: 60ch; }
+/* link cards: the title is the link (no underline); with one link the whole card is clickable */
+.doc { position: relative; }
+.doc a { text-decoration: none; color: var(--forest); font-weight: 700; }
+.doc a:hover { text-decoration: underline; }
+.doc.one a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.doc.one:hover { box-shadow: var(--shadow-up); transform: translateY(-2px); }
+.doc a[href^="http"]::before { content: '\2197\00a0'; font-weight: 400; color: var(--muted); }
+.docs.inline { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); max-width: none; }
+.pcards.webinars { align-items: start; }
+/* long page intros: smaller, body font, so the hero stays calm */
+.leadwrap.long .lead { font: 400 1.08rem/1.65 var(--body, inherit); color: #2c3a32; }
+/* photos beside text: never taller than about a screen-third; credits small under the photo */
+.row .media img { max-height: 26rem; width: 100%; object-fit: cover; object-position: center 25%; }
+.row .media figure { margin: 0; }
+.row .media figcaption, .photo figcaption { font-size: .8rem; line-height: 1.45; color: var(--muted); padding: .55rem .2rem 0; background: none; }
+.tile p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* small photos with their credit or caption beside them */
+.creditband { display: flex; align-items: center; gap: 1rem 1.4rem; flex-wrap: wrap; margin: 1.8rem 0; padding: .9rem; background: #fff; border: 1px solid var(--line); border-radius: 18px; }
+.creditband .thumbs { display: flex; gap: .6rem; }
+.creditband figure { margin: 0; width: 6.5rem; height: 5rem; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+.creditband img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.creditband .credit-line, .creditband .prose { flex: 1 1 14rem; margin: 0; font-size: .92rem; color: var(--muted); }
+.creditband .prose p { margin: 0; }
+/* Baker quote cards: the opening words; the whole quote in the pop-up */
+.pcards.qcards { grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; }
+.qcard { border-left: 5px solid var(--sun); }
+.qcard .qface { font: italic 1.08rem/1.5 var(--display); color: var(--forest); margin: 0 0 .4rem; }
+/* timeline: full width; long entries open in the pop-up */
+.timeline { max-width: 60rem; }
+.timeline li.haspop { cursor: pointer; }
+.timeline li.haspop:hover p { color: var(--forest); }
+.timeline .pmore { display: inline-block; margin-top: .3rem; font-size: .9rem; font-weight: 700; color: var(--leaf, #3f7d4e); }
+/* a photo with a credit under it: the credit sits below the rounded photo, not clipped inside it */
+.row .media figure.photo:has(figcaption) { overflow: visible; background: none; box-shadow: none; }
+.row .media figure.photo:has(figcaption) img { border-radius: 20px; box-shadow: var(--shadow); }
