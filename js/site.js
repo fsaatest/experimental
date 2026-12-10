@@ -176,3 +176,54 @@ document.addEventListener('click', function (e) {
 document.querySelectorAll('[data-webcal]').forEach(function (a) {
   if (location.protocol.indexOf('http') === 0) a.href = 'webcal://' + location.host + a.getAttribute('data-webcal');
 });
+
+// 5. The site works as an app: offline support (service worker) and, on phones only, an "add to your phone" banner.
+(function () {
+  var me = document.currentScript && document.currentScript.src;
+  var BASE = me ? new URL(me).pathname.replace(/\/js\/site\.js$/, '') : '';   // '' live, '/experimental' on the preview
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register(BASE + '/sw.js', { scope: BASE + '/' }).catch(function () {});
+  }
+  var ua = navigator.userAgent;
+  var IOS = /iPhone|iPod/.test(ua), PHONE = IOS || /Android.+Mobile/.test(ua);   // phones only: no tablets, no computers
+  var STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  var KEY = 'fsaa-install-later', MONTH = 30 * 86400000;
+  var deferred = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; });
+  window.addEventListener('appinstalled', function () { hide(); try { localStorage.setItem(KEY, String(Date.now() + 3650 * 86400000)); } catch (e) {} });
+  var banner = null;
+  function hide() { if (banner) { banner.remove(); banner = null; document.body.classList.remove('has-install'); } }
+  function later() { try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} hide(); }
+  function snoozed() { try { return Date.now() - Number(localStorage.getItem(KEY) || 0) < MONTH; } catch (e) { return false; } }
+  function howTo() {
+    var d = makeDialog('install-help', 'Add to your phone');
+    var steps = IOS
+      ? '<ol class="install-steps"><li>In <strong>Safari</strong>, tap the <strong>Share</strong> button <span class="ios-share" aria-hidden="true"></span> at the bottom of the screen.</li>' +
+        '<li>Scroll down and tap <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong>. The forest icon is now on your phone.</li></ol>'
+      : '<ol class="install-steps"><li>Tap the browser menu <strong>&#8942;</strong> (top right).</li><li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li></ol>';
+    d.querySelector('.pop-inner').innerHTML = '<h2>Add Forest Guardians to your phone</h2>' + steps +
+      '<p>Then open it from the forest icon. Your passport and photos stay on your phone.</p>';
+    d.addEventListener('close', function () { d.remove(); });
+    openDialog(d);
+  }
+  function install() {
+    if (deferred && !IOS) {
+      deferred.prompt();
+      deferred.userChoice.then(function (c) { if (c.outcome === 'accepted') hide(); deferred = null; });
+    } else howTo();
+  }
+  window.FSAAInstall = function () { if (!STANDALONE) install(); };   // used by the game's "Add me to your phone first" card
+  if (!PHONE || STANDALONE || !document.body.hasAttribute('data-install') || snoozed()) return;
+  setTimeout(function () {
+    banner = document.createElement('aside');
+    banner.className = 'install-banner';
+    banner.setAttribute('aria-label', 'Add to your phone');
+    banner.innerHTML = '<img src="' + BASE + '/img/icon-192.png" alt="" width="48" height="48">' +
+      '<p><strong>Add Forest Guardians to your phone</strong><span>Works on the trail, even without signal.</span></p>' +
+      '<button type="button" class="btn install-yes">Add</button><button type="button" class="install-no" aria-label="Not now">&times;</button>';
+    document.body.appendChild(banner);
+    document.body.classList.add('has-install');   // room at the bottom, so the banner never hides a button
+    banner.querySelector('.install-yes').addEventListener('click', install);
+    banner.querySelector('.install-no').addEventListener('click', later);
+  }, 1500);
+})();

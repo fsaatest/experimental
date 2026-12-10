@@ -1,0 +1,155 @@
+/* Forest Guardians (the trail game). Loaded only on /learn/guardians/. Phone first, big tap targets, few words. */
+.g-app { max-width: 40rem; margin: 0 auto; padding: 0 1rem 3rem; }
+.g-top h1 { margin: .2em 0 .1em; font-size: clamp(1.9rem, 7vw, 3rem); }
+.g-top .crumbs { margin: .6rem 0 0; }
+.g-draft { display: inline-block; background: var(--sun); color: var(--ink); font-size: .85rem; font-weight: 600; padding: .2rem .7rem; border-radius: 99px; margin: 0 0 .8rem; }
+.g-view h2 { margin: .6em 0 .4em; }
+.g-title { text-align: center; }
+.gi { width: 1.4em; height: 1.4em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -.3em; }
+.g-small { font-size: .9rem; color: var(--muted); }
+
+/* buttons */
+.g-actions { display: grid; gap: .7rem; margin: 1.2rem 0; }
+.g-btn { display: flex; align-items: center; justify-content: center; gap: .6rem; min-height: 56px; padding: .7rem 1.2rem; border: 0; border-radius: 18px;
+  background: var(--leaf); color: #fff; font: 600 1.1rem/1.2 var(--sans); text-decoration: none; cursor: pointer; box-shadow: var(--shadow); }
+.g-btn:hover { color: #fff; filter: brightness(1.05); }
+.g-btn.big { min-height: 68px; font-size: 1.3rem; background: var(--forest); }
+.g-btn.light { background: #fff; color: var(--forest); border: 2px solid var(--sage); box-shadow: none; }
+.g-btn.sun { background: var(--sun); color: var(--ink); }
+.g-btn.small { min-height: 48px; padding: .4rem .9rem; font-size: 1rem; }
+.g-btn:active { transform: scale(.97); }
+.g-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.g-chip { min-height: 48px; padding: .4rem 1rem; border-radius: 99px; border: 2px solid var(--sage); background: #fff; color: var(--forest); font: 600 1rem var(--sans); }
+
+/* passport */
+.g-passport { background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); padding: 1rem 1rem 1.2rem; text-align: center; }
+.g-passport h2 { margin: .2em 0; font-size: 1.5rem; }
+.g-dots { display: flex; justify-content: center; gap: .5rem; margin: .3rem 0 .8rem; }
+.g-dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--mist); border: 2px solid var(--sage); }
+.g-dots i.on { background: var(--leaf); border-color: var(--leaf); }
+.g-slots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+.g-slot { position: relative; background: var(--mist); border-radius: 18px; padding: .5rem .3rem .4rem; }
+.g-slot .gd { width: 100%; height: auto; max-height: 120px; }
+.g-slot:not(.found) .gd { filter: brightness(0); opacity: .14; }
+.g-slot:not(.found) .gd * { animation: none !important; }
+.g-slot-name { display: block; font-weight: 700; color: var(--forest); font-size: .95rem; }
+.g-tick { position: absolute; top: .3rem; right: .3rem; background: var(--leaf); color: #fff; border-radius: 50%; width: 28px; height: 28px; display: grid; place-items: center; }
+.g-tick .gi { width: 18px; height: 18px; stroke-width: 3; }
+
+.g-card { background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); padding: 1rem 1.2rem; margin: 1rem 0; }
+.g-card p { margin: .2rem 0; }
+.g-eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: .8rem; font-weight: 700; color: var(--leaf); }
+.g-clue { border-left: 8px solid var(--sun); font-size: 1.15rem; }
+.g-done { text-align: center; }
+.g-done > .gi { width: 3rem; height: 3rem; color: var(--sun); fill: var(--sun); }
+.g-install { display: flex; align-items: center; gap: .8rem; background: var(--mist); }
+.g-install p { flex: 1; }
+.g-note { text-align: center; color: var(--leaf); font-weight: 600; }
+.g-sarcan { display: flex; align-items: center; gap: .8rem; background: var(--mist); border-radius: 18px; padding: .8rem 1rem; }
+.g-sarcan p { margin: 0; flex: 1; font-size: 1rem; line-height: 1.4; }
+.g-sarcan > .gi { width: 2rem; height: 2rem; color: var(--forest); }
+.g-demo { margin: 1.5rem 0; padding: .8rem 1rem; border: 2px dashed var(--sage); border-radius: 18px; }
+.g-demo summary { font-weight: 600; cursor: pointer; min-height: 32px; }
+
+/* the stage where a Guardian appears */
+.g-stage { position: relative; overflow: hidden; border-radius: var(--radius); background: linear-gradient(#cfe3d0, #a1c1a5 60%, #6f9b72); min-height: 300px;
+  display: grid; place-items: end center; padding-top: 1rem; }
+.g-stage::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 22%; background: #5c8a5f; border-radius: 50% 50% 0 0 / 30% 30% 0 0; }
+.g-stage .gd { position: relative; z-index: 1; width: min(70%, 300px); height: auto; margin-bottom: 4%; cursor: pointer; }
+.g-stage.small { min-height: 200px; }
+.g-stage.small .gd { width: min(45%, 190px); }
+.season-winter .g-stage { background: linear-gradient(#e8eef2, #cfdbe2 60%, #b9c9d2); }
+.season-winter .g-stage::after { background: #f7fafc; }
+.season-fall .g-stage { background: linear-gradient(#f3e3c4, #e2b76b 60%, #b9833c); }
+.season-fall .g-stage::after { background: #8d6a35; }
+.season-spring .g-stage::after { background: #77b06d; }
+.g-ask { font-size: 1.35rem; font-weight: 600; text-align: center; color: var(--forest); margin: 1rem 0; }
+
+/* animations (all off when the reader prefers less motion) */
+.gd .gd-bob { animation: gd-bob 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+.gd .gd-eye { animation: gd-blink 4.2s infinite; transform-box: fill-box; transform-origin: center; }
+.gd .gd-wing { animation: gd-wing 3.4s ease-in-out infinite; transform-box: fill-box; transform-origin: 90% 10%; }
+.gd .gd-tail { animation: gd-tail 1.8s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 90% 95%; }
+.gd .gd-head { animation: gd-peck 2.8s ease-in-out infinite; transform-box: fill-box; transform-origin: 20% 90%; }
+.season-winter .gd .gd-body { transform: scale(1.07, 1.04); transform-box: fill-box; transform-origin: 50% 100%; }
+.gd.g-pop { animation: gd-pop .8s cubic-bezier(.2, 1.5, .4, 1) both; }
+.gd.hop { animation: gd-hop .6s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes gd-bob { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-3%) } }
+@keyframes gd-blink { 0%, 90%, 100% { transform: scaleY(1) } 94% { transform: scaleY(.1) } }
+@keyframes gd-wing { 0%, 70%, 100% { transform: rotate(0) } 78% { transform: rotate(-14deg) } 86% { transform: rotate(4deg) } }
+@keyframes gd-tail { from { transform: rotate(-4deg) } to { transform: rotate(5deg) } }
+@keyframes gd-peck { 0%, 60%, 100% { transform: rotate(0) } 66%, 78% { transform: rotate(9deg) } 72%, 84% { transform: rotate(0) } }
+@keyframes gd-pop { from { transform: translateY(60%) scale(.2); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes gd-hop { 0%, 100% { transform: none } 40% { transform: translateY(-22%) scale(1.04, .96) } }
+
+/* snow in winter */
+.g-snow { display: none; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background-image: radial-gradient(4px 4px at 20% 30%, #fff 50%, transparent 52%), radial-gradient(3px 3px at 70% 10%, #fff 50%, transparent 52%),
+    radial-gradient(5px 5px at 40% 70%, #fff 50%, transparent 52%), radial-gradient(3px 3px at 85% 55%, #fff 50%, transparent 52%),
+    radial-gradient(4px 4px at 10% 85%, #fff 50%, transparent 52%), radial-gradient(3px 3px at 55% 45%, #fff 50%, transparent 52%);
+  background-size: 220px 220px; animation: g-snow 9s linear infinite; }
+.season-winter .g-snow { display: block; }
+@keyframes g-snow { from { background-position: 0 0 } to { background-position: 40px 220px } }
+
+/* stamp + falling leaves */
+.g-stage.stamped { place-items: center; }
+.g-stamp { position: relative; z-index: 1; width: min(70%, 260px); aspect-ratio: 1; border-radius: 50%; background: #fff; border: 8px dashed var(--leaf);
+  display: grid; place-items: center; animation: g-stamp .7s cubic-bezier(.2, 1.6, .4, 1) both; }
+.g-stamp .gd { width: 70%; margin: 0; }
+.g-stamp span { position: absolute; bottom: 8%; background: var(--sun); color: var(--ink); font: 800 1.2rem var(--sans); padding: .1rem .8rem; border-radius: 99px; transform: rotate(-6deg); }
+@keyframes g-stamp { from { transform: scale(2.2) rotate(-25deg); opacity: 0 } to { transform: rotate(-6deg); opacity: 1 } }
+.g-leaf { position: absolute; top: -20px; z-index: 3; width: 14px; height: 22px; border-radius: 0 100% 0 100%; animation: g-fall 2.4s ease-in forwards; }
+@keyframes g-fall { to { transform: translate(var(--dx), 360px) rotate(var(--rot)); opacity: 0 } }
+
+/* challenges */
+.g-numbers[hidden] { display: none; }
+.g-numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: .6rem; margin: 1rem 0; }
+.g-num { min-height: 64px; border-radius: 18px; border: 2px solid var(--sage); background: #fff; color: var(--forest); font: 700 1.6rem var(--display); cursor: pointer; }
+.g-num:active { background: var(--leaf); color: #fff; }
+.g-timer { display: grid; place-items: center; margin: 1rem 0; }
+.g-ring { --secs: 10s; width: 150px; height: 150px; border-radius: 50%; border: 0; cursor: pointer; color: var(--forest); font: 800 2.4rem var(--display);
+  display: grid; place-items: center; align-content: center; gap: .2rem;
+  background: conic-gradient(var(--leaf) var(--p, 100%), var(--mist) 0); box-shadow: inset 0 0 0 14px #fff, var(--shadow); }
+.g-ring .gi { width: 2.2rem; height: 2.2rem; }
+.g-ring.run { animation: g-ring var(--secs) linear forwards; }
+.g-ring.over { background: var(--sun); }
+@property --p { syntax: "<percentage>"; inherits: false; initial-value: 100%; }
+@keyframes g-ring { from { --p: 100% } to { --p: 0% } }
+
+/* forms, codes, photos, certificate */
+.g-form { display: flex; gap: .6rem; margin: 1rem 0; }
+.g-form input { flex: 1; min-width: 0; min-height: 60px; border: 3px solid var(--sage); border-radius: 18px; padding: 0 1rem; font: 700 1.6rem var(--sans); letter-spacing: .12em; text-transform: uppercase; }
+.g-code { text-align: center; font: 800 2.6rem var(--sans); letter-spacing: .08em; color: var(--forest); background: #fff; border: 4px dashed var(--sage); border-radius: 20px; padding: 1rem; }
+.g-photos { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .8rem; }
+.g-photos img { width: 100%; border-radius: 14px; display: block; margin-bottom: .4rem; }
+.g-cert { text-align: center; background: #fff; border: 10px double var(--leaf); border-radius: 24px; padding: 1.5rem 1rem; }
+.g-cert h2 { font-size: 2.4rem; margin: .2em 0; }
+.g-cert-row { display: flex; justify-content: center; gap: .5rem; }
+.g-cert-row .gd { width: 30%; max-width: 120px; height: auto; }
+.g-name { border: 0; border-bottom: 3px solid var(--sage); text-align: center; font: 600 1.8rem var(--display); color: var(--forest); width: 90%; background: transparent; }
+.g-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 200; background: var(--night); color: #fff; padding: .8rem 1.4rem; border-radius: 99px; font-weight: 600; transition: opacity .5s; }
+.g-toast.out { opacity: 0; }
+
+/* full-screen camera */
+.g-camera-on, .g-camera-on body { overflow: hidden; }
+.g-cam { position: fixed; inset: 0; z-index: 150; background: #000; display: grid; place-items: end center; }
+.g-cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.g-cam-selfie video { transform: scaleX(-1); }
+.g-cam.flat { background: linear-gradient(#cfe3d0, #a1c1a5 60%, #5c8a5f); }
+.g-cam.flat.season-winter { background: linear-gradient(#e8eef2, #cfdbe2 60%, #f7fafc); }
+.g-cam .gd { position: absolute; z-index: 3; bottom: 18%; width: min(55vw, 300px); height: auto; filter: drop-shadow(0 12px 10px rgba(0, 0, 0, .35)); cursor: pointer; }
+.g-cam-selfie .gd { right: 4%; width: min(42vw, 260px); }
+.g-aim { position: absolute; z-index: 3; top: 50%; left: 50%; width: min(64vw, 280px); aspect-ratio: 1; transform: translate(-50%, -60%); border: 5px solid #fff; border-radius: 24px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .35); }
+.g-cam-msg { position: absolute; z-index: 4; top: max(1rem, env(safe-area-inset-top)); left: 1rem; right: 1rem; margin: 0; text-align: center; color: #fff; font-weight: 700; text-shadow: 0 1px 4px #000; }
+.g-cam-msg:empty { display: none; }
+.g-cam-bar { position: relative; z-index: 5; display: flex; gap: .7rem; padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom)); width: 100%; justify-content: center; }
+.g-flash { position: absolute; inset: 0; z-index: 6; background: #fff; animation: g-flash .5s forwards; pointer-events: none; }
+@keyframes g-flash { to { opacity: 0 } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gd *, .gd, .g-snow, .g-stamp, .g-leaf, .g-ring.run { animation: none !important; }
+}
+@media print {
+  .site-header, .site-footer, .g-top, .g-actions, .install-banner { display: none !important; }
+  .g-cert { border-color: #437d4c; }
+}
