@@ -42,7 +42,7 @@ function openDialog(d) {
 //     used to link to another page keeps that link as an "Open link" button in the pop-up.
 (function () {
   var IMG = /\.(jpe?g|png|gif|webp)(\?.*)?$/i;
-  var SKIP = '.site-header, .site-footer, .brand, .logos, .logo, .cover, .pop.photo, .credits-fold a[href^="http"]';
+  var SKIP = '.site-header, .site-footer, .brand, .logos, .logo, .cover, .pop.photo, .wpcards, .results, .credits-fold a[href^="http"]';
   var box = makeDialog('photo', 'Photo'), inner = box.querySelector('.pop-inner');
   inner.innerHTML = '<figure><img alt=""><figcaption></figcaption></figure><div class="pop-links"></div>' +
     '<button class="lb-prev" aria-label="Previous photo">&#8249;</button><button class="lb-next" aria-label="Next photo">&#8250;</button>';
@@ -260,7 +260,7 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
     if (!d || !d.posts || !d.posts.length) return;
     box.innerHTML = d.posts.map(function (p, i) {
       var img = p.featured_image || ((p.content || '').match(/<img[^>]+src="([^"]+)"/) || [])[1] || '';
-      img = img ? img.replace(/&amp;/g, '&').replace(/\?.*$/, '') + '?w=640' : (fall[i] || '');
+      img = img ? img.replace(/&amp;/g, '&').replace(/\?.*$/, '').replace(/^https?:\/\/stbarbebaker\.(?:files\.)?wordpress\.com\/(?:wp-content\/uploads\/)?/, 'https://i0.wp.com/stbarbebaker.wordpress.com/wp-content/uploads/') + '?w=640' : (fall[i] || '');   // via i0.wp.com (see tools/wordpress.py)
       var ex = txt(p.excerpt).replace(/https?:\/\/\S+\s*/g, '').replace(/\s*(\[…\]|\[\.\.\.\]|…|Continue reading.*)$/, '…');
       if (ex.length > 220) ex = ex.slice(0, 220).replace(/\s+\S*$/, '') + '…';
       var day = (p.date || '').slice(0, 10), M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -272,3 +272,146 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
     guard();
   }).catch(function () {});
 })();
+
+// 8. Search. The header button opens a search box in a pop-up (the /search/ page has the same box). The browser
+//    downloads search.json once and matches words itself: no search service, nothing is sent anywhere.
+//    Every word must match the start of a word on the page; accents don't matter (wahkohtowin finds wâhkôhtowin).
+(function () {
+  var btn = document.querySelector('.searchbtn');
+  if (!btn || !window.fetch) return;
+  var idx = btn.getAttribute('data-index'), news = btn.getAttribute('data-news'), root = idx.replace(/\/search\.json$/, ''), rows = null, loading = null;
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var STOP = { the: 1, a: 1, an: 1, and: 1, of: 1, to: 1, in: 1, for: 1, on: 1, at: 1, is: 1, it: 1, with: 1, or: 1, by: 1 };
+  function norm(s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+  function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function load() {
+    // the site's pages, plus FSAA's WordPress blog posts (search-news.json, refreshed daily; search still works without it)
+    function get(u) { return fetch(u).then(function (r) { if (!r.ok) throw r; return r.json(); }); }
+    if (!loading) loading = Promise.all([get(idx), news ? get(news).catch(function () { return []; }) : []]).then(function (d) {
+      rows = d[0].concat(d[1]).map(function (r) {
+        var day = r[5] || '', when = day ? MON[+day.slice(5, 7) - 1] + ' ' + (+day.slice(8, 10)) + ', ' + day.slice(0, 4) : '';
+        return { u: r[0], t: r[1], h: r[2], s: r[3] + (when ? ' · ' + when : ''), x: r[4], ext: /^https?:/.test(r[0]),
+                 nt: norm(r[1]), nh: norm(r[2]), nx: norm(r[4]) };
+      });
+    });
+    return loading;
+  }
+  function at(s, t) {                     // where t starts a word in s, or -1
+    for (var i = s.indexOf(t); i >= 0; i = s.indexOf(t, i + 1)) if (i === 0 || !/[a-z0-9]/.test(s.charAt(i - 1))) return i;
+    return -1;
+  }
+  function words(q) {
+    var w = norm(q).split(/[^a-z0-9]+/).filter(Boolean), keep = w.filter(function (x) { return !STOP[x]; });
+    return (keep.length ? keep : w).filter(function (x, i, a) { return a.indexOf(x) === i; });
+  }
+  function marked(orig, ns, terms) {      // orig with every matched word start wrapped in <mark>
+    var spans = [];
+    terms.forEach(function (t) {
+      for (var i = ns.indexOf(t); i >= 0; i = ns.indexOf(t, i + 1)) if (i === 0 || !/[a-z0-9]/.test(ns.charAt(i - 1))) spans.push([i, i + t.length]);
+    });
+    spans.sort(function (a, b) { return a[0] - b[0]; });
+    var out = '', pos = 0;
+    spans.forEach(function (s) { if (s[0] < pos) return; out += esc(orig.slice(pos, s[0])) + '<mark>' + esc(orig.slice(s[0], s[1])) + '</mark>'; pos = s[1]; });
+    return out + esc(orig.slice(pos));
+  }
+  function snippet(r, terms) {
+    var first = -1;
+    terms.forEach(function (t) { var i = at(r.nx, t); if (i >= 0 && (first < 0 || i < first)) first = i; });
+    var a = Math.max(0, first - 70);
+    if (a > 0) { var sp = r.x.indexOf(' ', a); a = sp > 0 && sp < first ? sp + 1 : a; }
+    var b = Math.min(r.x.length, a + 200), sp2 = r.x.lastIndexOf(' ', b);
+    if (b < r.x.length && sp2 > first) b = sp2;
+    return (a > 0 ? '… ' : '') + marked(r.x.slice(a, b), r.nx.slice(a, b), terms) + (b < r.x.length ? ' …' : '');
+  }
+  function find(q) {
+    var terms = words(q), phrase = norm(q).trim(), pages = {}, list = [];
+    if (!terms.length) return { terms: terms, list: [] };
+    rows.forEach(function (r) {
+      var score = 0, part = r.u.indexOf('#') >= 0;
+      for (var i = 0; i < terms.length; i++) {
+        var t = terms[i], ti = at(r.nt, t), hi = at(r.nh, t), xi = at(r.nx, t);
+        if (ti < 0 && hi < 0 && xi < 0) return;
+        score += (ti >= 0 ? (part ? 3 : 10) : 0) + (hi >= 0 ? 6 : 0) + (xi >= 0 ? 2 : 0);   // a title match counts most on the page itself
+      }
+      if (terms.length > 1 || phrase.length > 2) score += (r.nt.indexOf(phrase) >= 0 ? (part ? 4 : 15) : 0) + (r.nh.indexOf(phrase) >= 0 ? 8 : 0) + (r.nx.indexOf(phrase) >= 0 ? 4 : 0);
+      if (r.nt === phrase && !part) score += 20;
+      if (r.ext) score *= 0.6;                // a blog post ranks just below a page of the site that matches as well
+      var page = r.u.split('#')[0], p = pages[page];
+      if (!p) { p = pages[page] = { best: r, score: score, n: 0 }; list.push(p); }
+      else if (score > p.score) { p.best = r; p.score = score; }
+      p.n++;
+    });
+    list.forEach(function (p) { p.rank = p.score + Math.min(p.n - 1, 5); });
+    list.sort(function (a, b) { return b.rank - a.rank || a.best.u.length - b.best.u.length; });
+    return { terms: terms, list: list };
+  }
+  function widget(box) {
+    var form = box.querySelector('.searchbox'), input = form.querySelector('input'), count = box.querySelector('.search-count'),
+        out = box.querySelector('.results'), timer = null;
+    function run() {
+      var q = input.value.trim();
+      if (!q) { out.innerHTML = ''; count.textContent = ''; return; }
+      if (!rows) { count.textContent = 'Loading…'; load().then(run, function () { count.textContent = 'Search needs an internet connection.'; }); return; }
+      var res = find(q), shown = res.list.slice(0, 40);
+      count.textContent = res.list.length ? res.list.length + (res.list.length === 1 ? ' result' : ' results') : 'Nothing found';
+      out.innerHTML = shown.map(function (p) {
+        var r = p.best;
+        return '<li><a class="go" href="' + esc(r.ext ? r.u : root + r.u) + '"' + (r.ext ? ' target="_blank" rel="noopener"' : '') + '>' + (r.s ? '<span class="rsec">' + esc(r.s) + '</span>' : '') +
+          '<strong>' + marked(r.t, r.nt, res.terms) + '</strong>' +
+          (r.h ? '<span class="rpart">' + marked(r.h, r.nh, res.terms) + '</span>' : '') +
+          (r.x ? '<span class="rsnip">' + snippet(r, res.terms) + '</span>' : '') + '</a></li>';
+      }).join('');
+      if (box.id !== 'searchpop' && history.replaceState) history.replaceState(null, '', '?q=' + encodeURIComponent(q));
+    }
+    input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 140); });
+    input.addEventListener('focus', load, { once: true });
+    form.addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(timer); run(); });
+    out.addEventListener('click', function (e) {             // a result on this same page: close the box and go to that part
+      var a = e.target.closest('a');
+      if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+      if (a.target) return;                                  // a blog post opens in a new tab; the search stays open here
+      document.querySelectorAll('dialog[open]').forEach(function (d) { d.close(); });
+      if (a.pathname !== location.pathname) return;
+      e.preventDefault();
+      var t = a.hash && document.getElementById(decodeURIComponent(a.hash.slice(1)));
+      if (a.hash && location.hash !== a.hash) location.hash = a.hash; else fromHash();
+      (t || document.body).scrollIntoView();
+    });
+    return { input: input, run: run };
+  }
+  // the search page
+  var here = document.querySelector('main .searchbox');
+  if (here) {
+    var w = widget(here.parentNode), q = new URLSearchParams(location.search).get('q');
+    if (q) { w.input.value = q; w.run(); } else w.input.focus();
+  }
+  // the pop-up from the header button (or the / key)
+  var pop = null, pw = null;
+  function open() {
+    if (!pop) {
+      pop = makeDialog('sheet searchpop', 'Search');
+      pop.id = 'searchpop';
+      pop.querySelector('.pop-inner').innerHTML = '<h2>Search</h2>' + '<form class="searchbox" action="' + btn.getAttribute('href') + '" role="search">' +
+        '<input type="search" name="q" aria-label="Search this website" placeholder="Search" autocomplete="off" enterkeyhint="search">' +
+        '<button class="btn" type="submit">Search</button></form><p class="search-count" aria-live="polite"></p><ol class="results"></ol>';
+      pw = widget(pop);
+    }
+    openDialog(pop);
+    pw.input.focus();
+    pw.input.select();
+    load().catch(function () {});
+  }
+  btn.addEventListener('click', function (e) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button || here) return;
+    e.preventDefault();
+    open();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+    var t = e.target;
+    if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName))) return;
+    e.preventDefault();
+    if (here) here.querySelector('input').focus(); else open();
+  });
+})();
+
