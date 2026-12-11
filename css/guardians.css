@@ -316,6 +316,7 @@
 .g-vgd .gd * { animation: none !important; }
 
 /* grown-ups */
+.g-btn.danger { color: #9b2c2c; border-color: #e3b4b4; }
 .g-follow { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .g-explorers { list-style: none; padding: 0; display: grid; gap: .5rem; }
 .g-explorers li { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; background: #fff; border-radius: 14px; padding: .5rem .7rem; }

@@ -182,15 +182,30 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
   var me = document.currentScript && document.currentScript.src;
   var BASE = me ? new URL(me).pathname.replace(/\/js\/site\.js$/, '') : '';   // '' live, '/experimental' on the preview
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register(BASE + '/sw.js', { scope: BASE + '/' }).catch(function () {});
+    // Updates: look for a new version on every visit and whenever the app comes back to the screen (an installed app is often
+    // resumed, not reopened). The new version installs itself in the background; this page still runs the old code, so say so.
+    var hadOld = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register(BASE + '/sw.js', { scope: BASE + '/' }).then(function (reg) {
+      reg.update().catch(function () {});
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) reg.update().catch(function () {}); });
+    }).catch(function () {});
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadOld) updated(); });
+  }
+  function updated() {
+    if (document.querySelector('.update-banner')) return;
+    var b = document.createElement('aside');
+    b.className = 'update-banner'; b.setAttribute('role', 'status');
+    b.innerHTML = '<p><strong>A new version is ready</strong></p><button type="button" class="btn">Update now</button>';
+    b.querySelector('button').addEventListener('click', function () { location.reload(); });
+    document.body.appendChild(b);
   }
   var ua = navigator.userAgent;
   var IOS = /iPhone|iPod/.test(ua), PHONE = IOS || /Android.+Mobile/.test(ua);   // phones only: no tablets, no computers
   var STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  var KEY = 'fsaa-install-later', MONTH = 30 * 86400000;
+  var KEY = 'fsaa-install-later', MONTH = 7 * 86400000;   // "not now" hides the banner for a week
   var deferred = null;
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; });
-  window.addEventListener('appinstalled', function () { hide(); try { localStorage.setItem(KEY, String(Date.now() + 3650 * 86400000)); } catch (e) {} });
+  window.addEventListener('appinstalled', function () { hide(); try { localStorage.setItem(KEY, String(Date.now() + 23 * 86400000)); } catch (e) {} });   // a month
   var banner = null;
   function hide() { if (banner) { banner.remove(); banner = null; document.body.classList.remove('has-install'); } }
   function later() { try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} hide(); }
@@ -212,7 +227,9 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
       deferred.userChoice.then(function (c) { if (c.outcome === 'accepted') hide(); deferred = null; });
     } else howTo();
   }
-  window.FSAAInstall = function () { if (!STANDALONE) install(); };   // used by the game's "Add me to your phone first" card
+  window.FSAAInstall = function () { if (!STANDALONE) install(); };   // used by the game's "Add to your phone" buttons
+  window.FSAAInstalled = STANDALONE;
+  window.FSAAPhone = PHONE;
   if (!PHONE || STANDALONE || !document.body.hasAttribute('data-install') || snoozed()) return;
   setTimeout(function () {
     banner = document.createElement('aside');

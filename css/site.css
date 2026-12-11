@@ -655,3 +655,10 @@ body.has-install { padding-bottom: 11rem; }
 @media (prefers-reduced-motion: reduce) { .install-banner { animation: none; } }
 .g-badge a { display: flex; align-items: center; gap: .7rem; background: var(--mist); border-radius: 16px; padding: .6rem .9rem; text-decoration: none; color: var(--forest); }
 .g-badge img { border-radius: 10px; flex: none; }
+
+/* "a new version is ready" (top of the screen, so it never covers the install banner or the phone menu) */
+.update-banner { position: fixed; z-index: 300; top: calc(.6rem + env(safe-area-inset-top)); left: .6rem; right: .6rem; max-width: 30rem; margin: 0 auto;
+  display: flex; align-items: center; gap: .8rem; padding: .6rem .7rem .6rem 1rem; background: var(--forest); color: #fff; border-radius: 18px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.update-banner p { margin: 0; flex: 1; }
+.update-banner .btn { background: var(--sun); color: var(--ink); white-space: nowrap; }

@@ -17,6 +17,7 @@
   var PHONE = /Android|iPhone|iPod/i.test(navigator.userAgent);
   var STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   var LESS_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var VERSION = app.getAttribute('data-version') || '';
 
   // ------------------------------------------------------------------ season (each Guardian looks different each season, and each season has its own stamps)
   var params = new URLSearchParams(location.search);
@@ -399,9 +400,12 @@
         '<span><span class="g-eyebrow">Spot of the month</span><strong>' + esc(spot.name) + '</strong><span class="g-small">' + icon(spot.group) + ' ' + GROUPS[spot.group] + '</span></span></button>' : '') +
       '<aside class="g-sarcan">' + icon('bottle') + '<p>Bottles in the car? Give the refund to the forest: SARCAN Drop &amp; Go code <strong>' + esc(DATA.sarcan) + '</strong></p>' +
       btn('light small', 'copy', 'Copy', 'data-copy="' + esc(DATA.sarcan) + '"') + '</aside>' +
+      (canInstall() ? '<div class="g-card g-install">' + icon('phone') + '<p><strong>Add Forest Guardians to your phone.</strong> It works on the trail with no signal, and your passport is kept safe.</p>' +
+        btn('small', 'phone', 'Add', 'data-install') + '</div>' : '') +
       '<div class="g-actions">' + btn('light small', 'lock', 'Grown-ups', 'data-go="grownups"') + '</div>' + demo;
     hopOnTap(view);
   };
+  function canInstall() { return !STANDALONE && !!window.FSAAInstall && (window.FSAAPhone || PHONE); }
 
   VIEWS.addpet = function () {
     var used = store.explorers.map(function (e) { return e.pet; });
@@ -417,7 +421,7 @@
     var s = stopById(id);
     if (!s) return VIEWS.home();
     var already = foundNow(me(), s.id);
-    var installFirst = PHONE && !STANDALONE && foundCount() === 0 && window.FSAAInstall;
+    var installFirst = canInstall() && foundCount() === 0;
     view.innerHTML = explorerBar() +
       '<section class="g-stage" id="g-stage"><div class="g-snow" aria-hidden="true"></div>' + guardianSVG(s.id, 'g-pop') + '</section>' +
       '<h2 class="g-title">' + esc(s.name) + '</h2>' +
@@ -828,6 +832,11 @@
       '<p class="g-small">Sharing a family photo? The caption tags @' + esc(DATA.instagram) + (DATA.hashtag ? ' and #' + esc(DATA.hashtag) : '') + '. You post it yourself; this app never uploads anything.</p>' +
       '<h3>Explorers on this phone</h3><ul class="g-explorers">' + explorers + '</ul>' +
       '<div class="g-actions">' + btn('light', 'key', 'Passport code (move to another phone)', 'data-go="code"') + '</div>' +
+      '<h3>This app</h3><p class="g-small">' + (STANDALONE ? 'Installed on this phone. ' : 'Running in the browser. ') + 'Version ' + esc(VERSION) + '.</p>' +
+      '<div class="g-actions">' + (canInstall() ? btn('', 'phone', 'Add to your phone', 'data-install') : '') +
+      btn('light', 'next', 'Get the latest version', 'data-refresh') +
+      btn('light', 'back', 'Start ' + (store.explorers.length > 1 ? 'this explorer' : 'the game') + ' over', 'data-resetme') +
+      btn('light danger', 'trash', 'Erase everything on this phone', 'data-eraseall') + '</div>' +
       '<h3>About this game</h3><p class="g-small">Everything stays on this phone: no accounts, no names, no location tracking, no ads or trackers. ' +
       'Species facts, photos and sighting counts come from <a href="https://www.inaturalist.org/places/148938" target="_blank" rel="noopener">iNaturalist</a> ' +
       '(fetched ' + esc(DATA.fetched) + '); the text is from Wikipedia (CC BY-SA) as shown on iNaturalist; each photo\'s credit is on its card. Species at risk are left out.</p>' +
@@ -959,12 +968,35 @@
         store.explorers.splice(Number(a('data-delpet')), 1); store.cur = 0; save(); VIEWS.adults();
       }
     }
+    else if (b.hasAttribute('data-refresh')) { freshCopy().then(function () { location.replace(HOME); }); }
+    else if (b.hasAttribute('data-resetme')) {
+      if (confirm('Start over? This explorer\'s stamps, cards, quizzes, points and visits are cleared. Photos stay in the Memory Book.')) {
+        store.explorers[store.cur] = newExplorer(me().pet); save().then(function () { toast('Starting fresh'); go('home'); });
+      }
+    }
+    else if (b.hasAttribute('data-eraseall')) {
+      if (confirm('Erase everything? All explorers, stamps, cards, visits and photos on this phone are deleted. This cannot be undone.')) eraseAll();
+    }
     else if (b.hasAttribute('data-copy')) {
       var v = a('data-copy');
       (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { toast('Code copied'); }, function () { toast(v); });
     } else if (b.hasAttribute('data-print')) window.print();
     else if (b.hasAttribute('data-install') && window.FSAAInstall) window.FSAAInstall(true);
   });
+
+  // ------------------------------------------------------------------ fresh copy and full reset
+  function freshCopy() {   // throw away the saved offline copy, so the next load fetches the newest version (progress is kept)
+    var jobs = [];
+    if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('fsaa-') === 0; }).map(function (k) { return caches.delete(k); })); }));
+    if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+    return Promise.all(jobs).catch(function () {});
+  }
+  function eraseAll() {
+    var jobs = [freshCopy()];
+    if (DB) jobs.push(req(os('kv', 'readwrite').clear()), req(os('photos', 'readwrite').clear()));
+    try { localStorage.removeItem('g-passport'); localStorage.removeItem('fsaa-install-later'); } catch (e) {}
+    Promise.all(jobs).catch(function () {}).then(function () { location.replace(HOME); });
+  }
 
   // ------------------------------------------------------------------ start
   openDB().then(function (db) {
