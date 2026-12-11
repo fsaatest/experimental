@@ -335,3 +335,25 @@
   .site-header, .site-footer, .g-top, .g-actions, .install-banner { display: none !important; }
   .g-cert { border-color: #437d4c; }
 }
+/* level as a growing plant: current stage, progress bar, next stage (Dec 10 2026) */
+.g-level { display: flex; align-items: center; gap: .35rem; min-width: 9rem; }
+.g-level .g-bar { flex: 1; }
+.g-lv .gi { width: 2rem; height: 2rem; color: var(--leaf); }
+.g-lv.now .gi { color: var(--forest); }
+.g-lv.next .gi { opacity: .35; width: 1.6rem; height: 1.6rem; }
+/* quiz (Dec 10 2026): photo names hidden until answered, a link to the answer's card, Next always in reach */
+.g-choices.hide .g-cl { visibility: hidden; }
+.g-choices.hide.done .g-cl { visibility: visible; }
+.g-choices.photo .g-choice { padding: .35rem; }
+.g-choices.photo .g-choice img { aspect-ratio: 4 / 5; }
+.g-learn { display: flex; align-items: center; gap: .7rem; width: 100%; margin: .6rem 0; padding: .4rem .6rem .4rem .4rem; border: 2px solid var(--sage); border-radius: 18px; background: #fff; cursor: pointer; font: 700 1rem var(--sans); color: var(--forest); text-align: left; }
+.g-learn img { width: 3.2rem; height: 3.2rem; object-fit: cover; border-radius: 12px; }
+.g-learn .gi { width: 1.2rem; height: 1.2rem; vertical-align: -3px; }
+.g-sticky { position: sticky; bottom: calc(env(safe-area-inset-bottom, 0px) + 5.4rem); z-index: 5; background: linear-gradient(transparent, var(--cream, #faf6ee) 35%); padding-top: .8rem; }
+@media (min-width: 861px) { .g-sticky { bottom: 0; } }
+.g-met { list-style: none; padding: 0; margin: .5rem 0 1rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(6.2rem, 1fr)); gap: .5rem; }
+.g-met button { width: 100%; display: grid; gap: .25rem; justify-items: center; padding: .3rem; border: 2px solid var(--sage); border-radius: 14px; background: #fff; cursor: pointer; font: 700 .8rem var(--sans); color: var(--forest); }
+.g-met img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
+.has-install .g-sticky { position: static; }   /* the install banner sits at the bottom: Next scrolls to the middle instead */
+.g-x { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 2px solid var(--sage); background: #fff; color: var(--forest); cursor: pointer; }
+.g-x .gi { width: 1.2rem; height: 1.2rem; }

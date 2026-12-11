@@ -244,3 +244,31 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
     banner.querySelector('.install-no').addEventListener('click', later);
   }, 1500);
 })();
+
+// 7. Home: refresh the three newest WordPress news posts live (the build's snapshot shows first, and stays if offline)
+(function () {
+  var box = document.querySelector('[data-wp]');
+  if (!box || !window.fetch) return;
+  // each card's own FSAA photo, used when a post has no picture or its picture will not load
+  var fall = [].map.call(box.querySelectorAll('img[data-fb]'), function (im) { return im.getAttribute('data-fb'); });
+  function guard() { box.querySelectorAll('img[data-fb]').forEach(function (im) { im.onerror = function () { im.onerror = null; im.src = im.getAttribute('data-fb'); }; if (im.complete && !im.naturalWidth && im.src) im.onerror(); }); }
+  guard();
+  var API = 'https://public-api.wordpress.com/rest/v1.1/sites/stbarbebaker.wordpress.com/posts/?number=3&fields=title,URL,date,excerpt,content,featured_image';
+  function txt(h) { var d = document.createElement('div'); d.innerHTML = h || ''; return (d.textContent || '').replace(/\s+/g, ' ').trim(); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  fetch(API).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    if (!d || !d.posts || !d.posts.length) return;
+    box.innerHTML = d.posts.map(function (p, i) {
+      var img = p.featured_image || ((p.content || '').match(/<img[^>]+src="([^"]+)"/) || [])[1] || '';
+      img = img ? img.replace(/&amp;/g, '&').replace(/\?.*$/, '') + '?w=640' : (fall[i] || '');
+      var ex = txt(p.excerpt).replace(/https?:\/\/\S+\s*/g, '').replace(/\s*(\[…\]|\[\.\.\.\]|…|Continue reading.*)$/, '…');
+      if (ex.length > 220) ex = ex.slice(0, 220).replace(/\s+\S*$/, '') + '…';
+      var day = (p.date || '').slice(0, 10), M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      var nice = day ? M[+day.slice(5, 7) - 1] + ' ' + (+day.slice(8, 10)) + ', ' + day.slice(0, 4) : '';
+      if (!/^https:\/\/stbarbebaker\.wordpress\.com\//.test(p.URL)) return '';
+      return '<li><a href="' + esc(p.URL) + '" target="_blank" rel="noopener"><img src="' + esc(img) + '" alt="" loading="lazy" data-fb="' + esc(fall[i] || '') + '">' +
+        '<span class="wpbody"><time datetime="' + day + '">' + nice + '</time><strong>' + esc(txt(p.title)) + '</strong><span class="wpex">' + esc(ex) + '</span></span></a></li>';
+    }).join('');
+    guard();
+  }).catch(function () {});
+})();

@@ -243,6 +243,14 @@
   // ------------------------------------------------------------------ small helpers
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   var ICON = {
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    // the six levels as a growing plant (no words, so "3" reads as points, not "3 seeds")
+    lv0: '<ellipse cx="12" cy="15" rx="4" ry="5"/><path d="M12 10c0-2 1-3 2-4"/>',
+    lv1: '<path d="M12 21v-8M8 21h8"/><path d="M12 13c-4 0-6-2-6-5 3 0 6 1 6 5zM12 11c0-3 2-5 6-5 0 3-2 5-6 5z"/>',
+    lv2: '<path d="M12 21V9M8 21h8"/><path d="M12 9c-3-1-5-3-5-6 3 0 5 2 5 6zM12 9c3-1 5-3 5-6-3 0-5 2-5 6zM12 15c-3 0-5-2-5-4 3 0 5 1 5 4zM12 15c3 0 5-2 5-4-3 0-5 1-5 4z"/>',
+    lv3: '<path d="M12 21v-6M8 21h8"/><circle cx="12" cy="10" r="5"/>',
+    lv4: '<path d="M12 21v-4M8 21h8"/><path d="M12 2l5 7h-3l4 5h-3l3 3H6l3-3H6l4-5H7z"/>',
+    lv5: '<path d="M7 21v-3M17 21v-3M3 21h18"/><path d="M7 4l4 6H3zM7 9l4 6H3zM17 4l4 6h-8zM17 9l4 6h-8z"/>',
     scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9h3v3H8zM13 9h3v3h-3zM8 13h3v3H8zM14 14h2v2h-2z"/>',
     keys: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1M11 10h1M15 10h1M8 14h8"/>',
     book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 8h6"/>',
@@ -342,6 +350,7 @@
   var CURRENT = null;   // the stop whose challenge is on screen
   function go(name, arg, push) {
     CURRENT = null;
+    if (name !== 'quizq') leaveQuiz();
     if (push !== false) history.pushState({ v: name, a: arg }, '', HOME);
     stopCamera();
     window.scrollTo(0, 0);
@@ -349,6 +358,7 @@
   }
   window.addEventListener('popstate', function (e) {
     var s = e.state || { v: 'home' };
+    if (s.v !== 'quizq') leaveQuiz();
     stopCamera();
     CURRENT = null;
     (VIEWS[s.v] || VIEWS.home)(s.a);
@@ -364,7 +374,9 @@
     }).join('') + (store.explorers.length < MAX_EXPLORERS ? '<button type="button" class="g-petbtn add" data-go="addpet" aria-label="Add an explorer">' + icon('plus') + '</button>' : '');
     return '<section class="g-me"><div class="g-pets">' + pets + '</div>' +
       '<div class="g-score"><span class="g-pts">' + icon('star') + '<b>' + p + '</b></span>' +
-      '<span class="g-level"><span class="g-level-name">' + lv.name + '</span><span class="g-bar"><i style="width:' + lv.pct + '%"></i></span></span></div></section>';
+      '<span class="g-level" role="img" aria-label="Level: ' + lv.name + (lv.next !== null ? ', ' + (lv.next - p) + ' points to the next level' : '') + '">' +
+      '<span class="g-lv now">' + icon('lv' + lv.n) + '</span><span class="g-bar"><i style="width:' + lv.pct + '%"></i></span>' +
+      (lv.next !== null ? '<span class="g-lv next">' + icon('lv' + (lv.n + 1)) + '</span>' : '') + '</span></div></section>';
   }
 
   VIEWS.home = function () {
@@ -394,11 +406,11 @@
       '<ul class="g-slots">' + slots + '</ul></section>' + clue +
       '<div class="g-actions">' + (next ? btn('big', 'scan', 'Scan a sign', 'data-go="scan"') : '') +
       btn('light', 'keys', 'Type the sign code', 'data-go="type"') + '</div>' +
-      '<div class="g-tiles">' + tile('cards', 'Nature cards', 'data-go="cards"', unseen || '') + tile('quiz', 'Quiz', 'data-go="quiz"') +
+      '<div class="g-tiles">' + tile('cards', 'Nature cards', 'data-go="cards"', unseen || '') + (me().qnow && Date.now() - (me().qnow.t || 0) < QUIZ_KEEP ? tile('quiz', 'Finish my quiz', 'data-go="quizback"', (me().qnow.i + 1) + '/' + me().qnow.qs.length) : tile('quiz', 'Quiz', 'data-go="quiz"')) +
       tile('diary', 'My visits', 'data-go="diary"', x.visits.length || '') + tile('camera', 'Memory Book', 'data-go="memory"') + '</div>' +
       (spot ? '<button type="button" class="g-spot" data-card="' + spot.id + '"><img src="' + BASE + spot.photo + '" alt="" loading="lazy">' +
         '<span><span class="g-eyebrow">Spot of the month</span><strong>' + esc(spot.name) + '</strong><span class="g-small">' + icon(spot.group) + ' ' + GROUPS[spot.group] + '</span></span></button>' : '') +
-      '<aside class="g-sarcan">' + icon('bottle') + '<p>Bottles in the car? Give the refund to the forest: SARCAN Drop &amp; Go code <strong>' + esc(DATA.sarcan) + '</strong></p>' +
+      '<aside class="g-sarcan">' + icon('bottle') + '<p>Donate your recycling: SARCAN Drop &amp; Go code <strong>' + esc(DATA.sarcan) + '</strong></p>' +
       btn('light small', 'copy', 'Copy', 'data-copy="' + esc(DATA.sarcan) + '"') + '</aside>' +
       (canInstall() ? '<div class="g-card g-install">' + icon('phone') + '<p><strong>Add Forest Guardians to your phone.</strong> It works on the trail with no signal, and your passport is kept safe.</p>' +
         btn('small', 'phone', 'Add', 'data-install') + '</div>' : '') +
@@ -646,32 +658,47 @@
   }
   var Q = {
     photo: function (sp) {
-      return { key: sp.id + ':photo', ask: 'Which one is the ' + sp.name + '?', kind: 'photo',
-        choices: shuffle([sp].concat(pickOthers(sp, 2, true)).map(function (s) { return { img: s.photo, label: s.name, ok: s.id === sp.id }; })) };
+      // the names stay hidden until the child answers (Sanjeev, Dec 10 2026: "Quiz picture had the answer")
+      return { key: sp.id + ':photo', sp: sp.id, ask: 'Which one is the ' + sp.name + '?', kind: 'photo', hide: true,
+        choices: shuffle([sp].concat(pickOthers(sp, 2, true)).map(function (s) { return { img: s.photo, label: s.name, ok: s.id === sp.id, sp: s.id }; })) };
     },
     group: function (sp) {
       var others = shuffle(Object.keys(GROUPS).filter(function (g) { return g !== sp.group && g !== 'other' && SPECIES.some(function (s) { return s.group === g; }); })).slice(0, 3);
-      return { key: sp.id + ':group', ask: 'What kind of living thing is the ' + sp.name + '?', kind: 'icon',
+      return { key: sp.id + ':group', sp: sp.id, ask: 'What kind of living thing is the ' + sp.name + '?', kind: 'icon',
         choices: shuffle([sp.group].concat(others).map(function (g) { return { icon: g, label: GROUPS[g], ok: g === sp.group }; })) };
     },
     season: function (sp) {
       var bs = bestSeason(sp);
       if (!bs) return null;
-      return { key: sp.id + ':season', ask: 'In which season do people report the ' + sp.name + ' most in the afforestation areas?', kind: 'icon',
+      return { key: sp.id + ':season', sp: sp.id, ask: 'In which season do people report the ' + sp.name + ' most in the afforestation areas?', kind: 'icon',
         choices: SEASONS.map(function (se) { return { icon: se, label: SEASON_NAME[se], ok: se === bs }; }), why: monthBars(sp) };
     },
     fact: function (sp) {
       if (!sp.fun.length) return null;
       var i = Math.floor(Math.random() * sp.fun.length);
-      return { key: sp.id + ':fact' + i, ask: 'Who is this about? "' + mask(sp.fun[i], sp) + '"', kind: 'photo',
-        choices: shuffle([sp].concat(pickOthers(sp, 2, false)).map(function (s) { return { img: s.photo, label: s.name, ok: s.id === sp.id }; })) };
+      return { key: sp.id + ':fact' + i, sp: sp.id, ask: 'Who is this about? "' + mask(sp.fun[i], sp) + '"', kind: 'photo',
+        choices: shuffle([sp].concat(pickOthers(sp, 2, false)).map(function (s) { return { img: s.photo, label: s.name, ok: s.id === sp.id, sp: s.id }; })) };
     }
   };
   var QUIZ = null;
+  var QUIZ_KEEP = 3 * 3600000;   // an unfinished quiz waits 3 hours (switching tabs, a phone call, the browser reloading the page)
+  function keepQuiz() { var x = me(); if (QUIZ) { QUIZ.t = Date.now(); x.qnow = QUIZ; } else delete x.qnow; save(); }
   function startQuiz(list, back) {
-    QUIZ = { qs: list.filter(Boolean), i: 0, right: 0, back: back };
+    QUIZ = { qs: list.filter(Boolean), i: 0, right: 0, back: back, ans: null };
+    keepQuiz();
     history.replaceState({ v: 'quizq' }, '', HOME);
     VIEWS.quizq();
+  }
+  function leaveQuiz() {   // the child went somewhere else in the game: the quiz waits on the home tile instead of reopening by itself
+    var x = me();
+    if (x.qnow && x.qnow.open) { x.qnow.open = false; save(); }
+  }
+  function resumeQuiz(onlyOpen) {   // an explorer's unfinished quiz, if it is recent (onlyOpen: only if it was on screen when the page went away)
+    var x = me();
+    if (x.qnow && onlyOpen && !x.qnow.open) return false;
+    if (x.qnow && Date.now() - (x.qnow.t || 0) < QUIZ_KEEP && x.qnow.i < x.qnow.qs.length) { QUIZ = x.qnow; return true; }
+    if (x.qnow) { delete x.qnow; save(); }
+    return false;
   }
   VIEWS.quiz = function () {   // the trail quiz: one question for each Guardian, plus two from the cards this explorer has seen
     var x = me(), kinds = ['photo', 'group', 'season', 'fact'];
@@ -684,6 +711,7 @@
     mine.forEach(function (sp) { qs.push(Q.fact(sp) || Q.photo(sp)); });
     startQuiz(shuffle(qs.filter(Boolean)), 'home');
   };
+  VIEWS.quizback = function () { return resumeQuiz() ? VIEWS.quizq() : VIEWS.quiz(); };
   VIEWS.popquiz = function (id) {
     var sp = speciesById(id);
     startQuiz([Q.photo(sp), Q.fact(sp) || Q.group(sp), Q.season(sp) || Q.group(sp)], 'card:' + sp.id);
@@ -692,31 +720,49 @@
     if (!QUIZ) return VIEWS.home();
     var q = QUIZ.qs[QUIZ.i];
     if (!q) return VIEWS.quizend();
-    view.innerHTML = '<div class="g-progress"><span class="g-bar"><i style="width:' + Math.round(100 * QUIZ.i / QUIZ.qs.length) + '%"></i></span><b>' + (QUIZ.i + 1) + ' / ' + QUIZ.qs.length + '</b></div>' +
-      '<p class="g-ask">' + esc(q.ask) + '</p><div class="g-choices ' + q.kind + '">' + q.choices.map(function (c, i) {
-        return '<button type="button" class="g-choice" data-ans="' + i + '">' + (c.img ? '<img src="' + BASE + c.img + '" alt="">' : icon(c.icon)) +
-          '<span>' + esc(c.label) + '</span></button>';
+    if (!QUIZ.open) { QUIZ.open = true; keepQuiz(); }
+    view.innerHTML = '<div class="g-progress"><button type="button" class="g-x" data-go="home" aria-label="Back to my passport">' + icon('close') + '</button><span class="g-bar"><i style="width:' + Math.round(100 * QUIZ.i / QUIZ.qs.length) + '%"></i></span><b>' + (QUIZ.i + 1) + ' / ' + QUIZ.qs.length + '</b></div>' +
+      '<p class="g-ask">' + esc(q.ask) + '</p><div class="g-choices ' + q.kind + (q.hide ? ' hide' : '') + '">' + q.choices.map(function (c, i) {
+        return '<button type="button" class="g-choice" data-ans="' + i + '"' + (q.hide ? ' aria-label="Photo ' + (i + 1) + '"' : '') + '>' +
+          (c.img ? '<img src="' + BASE + c.img + '" alt="">' : icon(c.icon)) + '<span class="g-cl">' + esc(c.label) + '</span></button>';
       }).join('') + '</div><div id="g-why"></div>';
+    if (QUIZ.ans !== null && QUIZ.ans !== undefined) answer(QUIZ.ans, true);
   };
-  function answer(i) {
+  function answer(i, replay) {
     var q = QUIZ.qs[QUIZ.i], c = q.choices[i], x = me();
     if (view.querySelector('.g-choice.picked')) return;
+    view.querySelector('.g-choices').classList.add('done');
     view.querySelectorAll('.g-choice').forEach(function (b, k) { b.disabled = true; if (q.choices[k].ok) b.classList.add('right'); });
     var b = view.querySelector('[data-ans="' + i + '"]');
     b.classList.add('picked');
-    if (c.ok) {
-      QUIZ.right++;
-      if (!x.quiz[q.key]) { x.quiz[q.key] = true; save(); plus(PTS.quiz); }
-    } else b.classList.add('wrong');
-    document.getElementById('g-why').innerHTML = '<p class="g-note">' + (c.ok ? icon('check') + ' Yes!' : 'Good try! The green one is right.') + '</p>' + (q.why || '') +
-      '<div class="g-actions">' + btn('big', 'next', QUIZ.i + 1 < QUIZ.qs.length ? 'Next' : 'Finish', 'data-qnext') + '</div>';
+    if (!c.ok) b.classList.add('wrong');
+    if (!replay) {
+      QUIZ.ans = i;
+      if (c.ok) {
+        QUIZ.right++;
+        if (!x.quiz[q.key]) { x.quiz[q.key] = true; plus(PTS.quiz); }
+      }
+      keepQuiz();
+    }
+    var sp = speciesById(q.sp);
+    // a way to learn more about the answer: its nature card (Sanjeev: "no link to learn about it")
+    var learn = sp ? '<button type="button" class="g-learn" data-card="' + sp.id + '"><img src="' + BASE + sp.photo + '" alt=""><span>' + icon('book') +
+      ' Meet the ' + esc(sp.name) + '</span></button>' : '';
+    document.getElementById('g-why').innerHTML = '<p class="g-note">' + (c.ok ? icon('check') + ' Yes!' : 'Good try! The green one is right.') + '</p>' + (q.why || '') + learn +
+      '<div class="g-actions g-sticky">' + btn('big', 'next', QUIZ.i + 1 < QUIZ.qs.length ? 'Next' : 'Finish', 'data-qnext') + '</div>';
+    var nx = view.querySelector('[data-qnext]');
+    if (nx && nx.scrollIntoView && !replay) setTimeout(function () { nx.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 250);
   }
   VIEWS.quizend = function () {
     var stars = '';
     for (var i = 0; i < QUIZ.qs.length; i++) stars += '<span class="' + (i < QUIZ.right ? 'on' : '') + '">' + icon('star') + '</span>';
-    var back = QUIZ.back || 'home';
+    var back = QUIZ.back || 'home', met = [];
+    QUIZ.qs.forEach(function (q) { if (q.sp && met.indexOf(q.sp) < 0) met.push(q.sp); });
+    var x = me();
+    if (x.qnow) { delete x.qnow; save(); }
     view.innerHTML = '<section class="g-stage stamped" id="g-stage"><div class="g-quizstars">' + stars + '</div></section>' +
       '<h2 class="g-title">' + QUIZ.right + ' out of ' + QUIZ.qs.length + '</h2>' +
+      '<ul class="g-met">' + met.map(function (id) { var sp = speciesById(id); return sp ? '<li><button type="button" data-card="' + id + '" aria-label="' + esc(sp.name) + '"><img src="' + BASE + sp.photo + '" alt=""><span>' + esc(sp.name) + '</span></button></li>' : ''; }).join('') + '</ul>' +
       '<div class="g-actions">' + (back.indexOf('card:') === 0 ? btn('light', 'card', 'Back to the card', 'data-card="' + back.slice(5) + '"') : '') +
       btn('', 'quiz', 'Another quiz', 'data-go="quiz"') + btn('big', 'back', 'My passport', 'data-go="home"') + '</div>';
     if (QUIZ.right === QUIZ.qs.length) leaves(document.getElementById('g-stage'));
@@ -957,11 +1003,11 @@
     else if (b.hasAttribute('data-card')) go('card', a('data-card'));
     else if (b.hasAttribute('data-quiz')) { history.pushState({ v: 'card', a: a('data-quiz') }, '', HOME); VIEWS.popquiz(a('data-quiz')); }
     else if (b.hasAttribute('data-ans')) answer(Number(a('data-ans')));
-    else if (b.hasAttribute('data-qnext')) { QUIZ.i++; window.scrollTo(0, 0); VIEWS.quizq(); }
+    else if (b.hasAttribute('data-qnext')) { QUIZ.i++; QUIZ.ans = null; if (QUIZ.i < QUIZ.qs.length) keepQuiz(); window.scrollTo(0, 0); VIEWS.quizq(); }
     else if (b.hasAttribute('data-swipe')) decide(a('data-swipe') === 'yes');
     else if (b.hasAttribute('data-seen')) { var x = me(), id = Number(a('data-seen')); if (!x.cards[id]) { x.cards[id] = today(); plus(PTS.card); save(); } VIEWS.card(id); }
     else if (b.hasAttribute('data-visit')) { var vd = a('data-visit'); history.replaceState({ v: 'diary', a: vd }, '', HOME); VIEWS.diary(vd); }
-    else if (b.hasAttribute('data-pet')) { store.cur = Number(a('data-pet')); save(); VIEWS.home(); }
+    else if (b.hasAttribute('data-pet')) { store.cur = Number(a('data-pet')); QUIZ = null; save(); VIEWS.home(); }
     else if (b.hasAttribute('data-newpet')) { store.explorers.push(newExplorer(Number(a('data-newpet')))); store.cur = store.explorers.length - 1; save(); go('home'); }
     else if (b.hasAttribute('data-delpet')) {
       if (confirm('Remove this explorer and their stamps, cards and visits from this phone?')) {
@@ -1010,7 +1056,8 @@
       arrive(stop);
     } else {
       history.replaceState({ v: 'home' }, '', HOME + (params.get('season') ? '?season=' + params.get('season') : ''));
-      VIEWS.home();
+      if (resumeQuiz(true)) { history.pushState({ v: 'quizq' }, '', HOME); VIEWS.quizq(); }
+      else VIEWS.home();
     }
   });
 })();

@@ -9,7 +9,7 @@ REFRESH-INTERVAL;VALUE=DURATION:PT12H
 X-PUBLISHED-TTL:PT12H
 BEGIN:VEVENT
 UID:a1d5c80b169e0f90@friendsareas.ca
-DTSTAMP:20261210T000000Z
+DTSTAMP:20261211T000000Z
 DTSTART:20261114T000000Z
 SUMMARY:Ecological impacts of the pet trade
 DESCRIPTION:7:00 PM EST. Details: https://www.eventbrite.ca/e/ecological-im
@@ -19,7 +19,7 @@ URL:https://www.eventbrite.ca/e/ecological-impacts-of-the-pet-trade-tickets
 END:VEVENT
 BEGIN:VEVENT
 UID:068e664cd3b4f3ec@friendsareas.ca
-DTSTAMP:20261210T000000Z
+DTSTAMP:20261211T000000Z
 DTSTART:20261120T000000Z
 SUMMARY:What Do We Value? Philosophy\, Sustainability & Our Future
 DESCRIPTION:6:00 PM CST. Details: https://www.eventbrite.ca/e/what-do-we-va
@@ -29,7 +29,7 @@ URL:https://www.eventbrite.ca/e/what-do-we-value-philosophy-sustainability-
 END:VEVENT
 BEGIN:VEVENT
 UID:3bfe23d82f5f12d5@friendsareas.ca
-DTSTAMP:20261210T000000Z
+DTSTAMP:20261211T000000Z
 DTSTART:20261204T180000Z
 SUMMARY:Conservation Applications of Data Science
 DESCRIPTION:1:00 PM EST. Details: https://www.eventbrite.ca/e/conservation-
@@ -39,7 +39,7 @@ URL:https://www.eventbrite.ca/e/conservation-applications-of-data-science-t
 END:VEVENT
 BEGIN:VEVENT
 UID:e40a3bb2b7557fdc@friendsareas.ca
-DTSTAMP:20261210T000000Z
+DTSTAMP:20261211T000000Z
 DTSTART:20261205T170000Z
 SUMMARY:Restoring Land\, Restoring Hope: Farmer Managed Natural Regeneratio
  n
@@ -50,7 +50,7 @@ URL:https://www.eventbrite.ca/e/restoring-land-restoring-hope-farmer-manage
 END:VEVENT
 BEGIN:VEVENT
 UID:fd500baa76362d3a@friendsareas.ca
-DTSTAMP:20261210T000000Z
+DTSTAMP:20261211T000000Z
 DTSTART:20270112T190000Z
 SUMMARY:Planetary systems and agriculture
 DESCRIPTION:2:00 PM EST. Details: https://www.eventbrite.ca/e/planetary-sys
@@ -60,7 +60,7 @@ URL:https://www.eventbrite.ca/e/planetary-systems-and-agriculture-tickets-2
 END:VEVENT
 BEGIN:VEVENT
 UID:febb9a648246fd54@friendsareas.ca
-DTSTAMP:20261210T000000Z
+DTSTAMP:20261211T000000Z
 DTSTART:20270318T170000Z
 SUMMARY:The Stories That Shape the Land with Dr. Camilla Allen
 DESCRIPTION:11:00 AM CST. Details: https://www.eventbrite.ca/e/the-stories-
@@ -70,7 +70,7 @@ URL:https://www.eventbrite.ca/e/the-stories-that-shape-the-land-with-dr-cam
 END:VEVENT
 BEGIN:VEVENT
 UID:735bd42b47e33235@friendsareas.ca
-DTSTAMP:20261210T000000Z
+DTSTAMP:20261211T000000Z
 DTSTART;VALUE=DATE:20270320
 SUMMARY:Caring for the Earth\, Feeding the Future
 DESCRIPTION:March 20 or 21. Details: https://www.eventbrite.ca/e/caring-for
@@ -80,7 +80,7 @@ URL:https://www.eventbrite.ca/e/caring-for-the-earth-feeding-the-future-tic
 END:VEVENT
 BEGIN:VEVENT
 UID:95bf390a683bfeb0@friendsareas.ca
-DTSTAMP:20261210T000000Z
+DTSTAMP:20261211T000000Z
 DTSTART:20270413T130000Z
 SUMMARY:Nature in Hinduism and conservation of sacred groves
 DESCRIPTION:9:00 AM EDT. Details: https://www.eventbrite.ca/e/nature-in-hin
@@ -90,7 +90,7 @@ URL:https://www.eventbrite.ca/e/nature-in-hinduism-and-conservation-of-sacr
 END:VEVENT
 BEGIN:VEVENT
 UID:2b31aa272edf63c2@friendsareas.ca
-DTSTAMP:20261210T000000Z
+DTSTAMP:20261211T000000Z
 DTSTART:20270422T170000Z
 SUMMARY:Restoring the Earth: The Essential Work of the 21st Century
 DESCRIPTION:11:00 AM CST. Details: https://www.eventbrite.ca/e/restoring-th
