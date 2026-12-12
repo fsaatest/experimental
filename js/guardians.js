@@ -63,6 +63,7 @@
   function fill(x) {   // every record an explorer keeps (older passports get the new ones empty)
     ['found', 'plays', 'cards', 'quiz', 'qdone', 'adone', 'walk', 'snaps', 'qday', 'fvisit', 'spots', 'sits', 'wmin', 'ft', 'bseen'].forEach(function (k) { if (!x[k] || typeof x[k] !== 'object') x[k] = {}; });
     if (!Array.isArray(x.visits)) x.visits = [];
+    if (x.age === 'g69') x.age = 'g68'; else if (x.age === 'g10') x.age = 'adult';   // the five age groups became four
     if (x.quest && x.quest.acts && !x.plan) x.plan = { d: x.quest.d, acts: x.quest.acts, done: x.quest.done || {} };   // missions used to live on the quest
     return x;
   }
@@ -133,16 +134,16 @@
     return p + bathDays(x) * PTS.bath;
   }
   // Age groups: the same game, with fewer choices and fewer words for younger players
-  var AGES = [['k2', 'K–2', 'lv1'], ['g35', 'Grade 3–5', 'lv2'], ['g69', 'Grade 6–9', 'lv3'], ['g10', 'Grade 10–12', 'lv4'], ['adult', 'Grown-up', 'lv5']];
+  // (Sanjeev, Dec 12 2026: four groups; grade 9 and up play as grown-ups)
+  var AGES = [['k2', 'K–2', 'lv1'], ['g35', 'Grade 3–5', 'lv2'], ['g68', 'Grade 6–8', 'lv3'], ['adult', 'Grown-ups', 'lv5']];
   var ALLTABS = ['map', 'quests', 'scan', 'cards', 'me'];
   var TIERS = {
     k2: { words: 0, tabs: ['map', 'scan', 'me'], courses: 0, missions: [], pick: 0, groups: 0, sit: [1, 5], spotMax: 12, science: 0 },
     g35: { words: 1, tabs: ALLTABS, courses: 1, missions: ['spot', 'birds'], pick: 0, groups: 1, sit: [1, 5, 15], spotMax: 99, science: 0 },
-    g69: { words: 2, tabs: ALLTABS, courses: 3, missions: ['spot', 'selfie', 'bath'], pick: 1, groups: 1, sit: [1, 5, 15], spotMax: 99, science: 0 },
-    g10: { words: 2, tabs: ALLTABS, courses: 3, missions: ['bath', 'spot', 'litter'], pick: 1, groups: 1, sit: [1, 5, 15], spotMax: 99, science: 1 },
+    g68: { words: 2, tabs: ALLTABS, courses: 3, missions: ['spot', 'selfie', 'bath'], pick: 1, groups: 1, sit: [1, 5, 15], spotMax: 99, science: 0 },
     adult: { words: 2, tabs: ALLTABS, courses: 3, missions: ['bath', 'spot', 'litter'], pick: 1, groups: 1, sit: [1, 5, 15], spotMax: 99, science: 1, open: 1 }
   };
-  function T() { return TIERS[(me() || {}).age] || TIERS.g69; }
+  function T() { return TIERS[(me() || {}).age] || TIERS.g68; }
   function autoMissions() {
     var x = me(), t = T(), ok = function (id) { return !!actById(id); };
     return (t.pick && x.lastActs ? x.lastActs : t.missions).filter(ok);
@@ -436,6 +437,48 @@
     });
   }
   var CURRENT = null;   // the stop whose challenge is on screen
+  // Where you are and where you were (Sanjeev: "when I am engaged in any activity I can always go back to it even if I dip
+  // into a quiz or abandon the quiz in the middle"). NOWV is the screen on show; HERE is the last screen that is not a quiz.
+  var QUIZV = ['quiz', 'quizq', 'quizend', 'popquiz', 'quizback'];
+  var NOWV = { v: 'home' }, HERE = { v: 'home' };
+  var ACT_KEEP = 3 * 3600000;   // a Guardian left half-played waits 3 hours, like a quiz
+  function placeOf(f) {   // a screen as an icon and a short name, for "back to ..." buttons
+    var v = f && f.v, s, sp;
+    if (v === 'stop' || v === 'challenge') { s = stopById(f.a); return { ic: 'pin', txt: s ? s.name : 'Guardian' }; }
+    if (v === 'card') { sp = speciesById(f.a); return { ic: 'card', txt: sp ? sp.name : 'Card' }; }
+    return ({ calm: { ic: 'sit', txt: 'Forest bath' }, plan: { ic: 'route', txt: 'Trip plan' }, spot: { ic: 'binoculars', txt: 'Spot' },
+      cards: { ic: 'cards', txt: 'Cards' }, collection: { ic: 'book', txt: 'My collection' }, me: { ic: 'trophy', txt: 'Me' },
+      time: { ic: 'clock', txt: 'Forest time' }, guardians: { ic: 'pin', txt: 'Guardians' }, quests: { ic: 'flag', txt: 'Plan' },
+      memory: { ic: 'book', txt: 'Memory Book' }, diary: { ic: 'diary', txt: 'Diary' } })[v] || { ic: 'map', txt: 'the map' };
+  }
+  function goArgs(f) { return 'data-go="' + f.v + '"' + (f.a !== undefined && f.a !== null ? ' data-arg="' + esc(String(f.a)) + '"' : ''); }
+  function openQuiz() { var x = me(); return x && x.qnow && Date.now() - (x.qnow.t || 0) < QUIZ_KEEP && x.qnow.i < x.qnow.qs.length ? x.qnow : null; }
+  function openAct() {   // a Guardian you started and left before the stamp
+    var x = me();
+    if (!x || !x.act) return null;
+    if (Date.now() - (x.act.t || 0) > ACT_KEEP || !stopById(x.act.a)) { delete x.act; return null; }
+    return x.act;
+  }
+  function setAct(v, id) { var x = me(); x.act = { v: v, a: id, t: Date.now() }; setKV('passport', store); }
+  function drawResume() {   // the "go back" strip under the top bar: at most one thing you were doing, and an unfinished quiz
+    var el = document.getElementById('g-resume');
+    if (!el) return;
+    if (!store.explorers.length || NOWV.v === 'welcome') { el.hidden = true; el.innerHTML = ''; return; }
+    var x = me(), v = NOWV.v, onMap = v === 'home' || v === 'scan', inQuiz = QUIZV.indexOf(v) >= 0 && v !== 'quizend', chips = [];
+    var act = openAct(), q = activeQuest(), pl = planToday(), oq = openQuiz();
+    function same(f) { return f.v === v && String(f.a) === String(NOWV.a); }
+    if (x.timer && v !== 'calm' && !onMap) chips.push({ f: { v: 'calm' }, ic: 'sit', txt: 'Forest bath' });
+    else if (act && !same(act) && !(act.v === 'stop' && v === 'challenge' && String(NOWV.a) === String(act.a))) {
+      chips.push({ f: { v: act.v, a: act.a }, ic: 'pin', txt: placeOf(act).txt });
+    }
+    else if (q && !onMap && v !== 'plan') chips.push({ f: { v: 'home' }, ic: 'route', txt: q.spot ? 'My trip' : q.name });
+    else if (pl && pl.acts.length && !onMap && v !== 'plan') chips.push({ f: { v: 'home' }, ic: 'binoculars', txt: 'Explore' });
+    if (oq && !inQuiz) chips.push({ f: { v: 'quizback' }, ic: 'quiz', txt: 'Quiz ' + (oq.i + 1) + '/' + oq.qs.length });
+    el.hidden = !chips.length;
+    el.innerHTML = chips.map(function (c) {
+      return '<button type="button" class="g-resumechip" ' + goArgs(c.f) + ' aria-label="Back to ' + esc(c.txt) + '">' + icon('back') + icon(c.ic) + '<span>' + esc(c.txt) + '</span></button>';
+    }).join('');
+  }
   function go(name, arg, push) {
     CURRENT = null;
     if (name !== 'quizq') leaveQuiz();
@@ -463,10 +506,22 @@
     if (!store.explorers.length) return;
     var x = me(), p = points(x), lv = level(p);
     var fm = forestMin(x, today());
-    bar.innerHTML = '<a class="g-home" href="' + BASE + '/" aria-label="Friends of the Saskatoon Afforestation Areas website"><img src="' + BASE + '/img/logo-mark.png" alt="" width="34" height="34"></a>' +
+    bar.innerHTML = siteLink() +
       '<button type="button" class="g-who" data-go="me" aria-label="Me: ' + p + ' points, level ' + lv.name + '">' + petBadge(x) +
       '<span class="g-pts">' + icon('star') + '<b>' + p + '</b></span></button>' +
       '<button type="button" class="g-clockpill' + (x.here ? ' live' : '') + '" data-go="time" aria-label="Forest time today: ' + fm + ' minutes">' + icon('clock') + '<b>' + fm + '</b><small>min</small></button>';
+    drawResume();
+  }
+  function siteBack() {   // back to the page of the website you came from (Learn, usually), else the home page
+    try {
+      var u = new URL(document.referrer);
+      if (u.origin === location.origin && u.pathname.indexOf(BASE + '/') === 0 && u.pathname.indexOf('/guardians') < 0) return u.pathname + u.search;
+    } catch (e) { /* no referrer */ }
+    return BASE + '/';
+  }
+  function siteLink() {   // Sanjeev: "there is no way to get back to the site once I go to the app"
+    return '<a class="g-home" href="' + esc(siteBack()) + '" aria-label="Back to the Friends of the Afforestation Areas website">' + icon('back') +
+      '<img src="' + BASE + '/img/logo-mark.png" alt="" width="30" height="30"><span>Website</span></a>';
   }
   function drawTabs(active) {
     function t(id, ic, label) {
@@ -477,9 +532,11 @@
     tabs.innerHTML = show1.map(function (id) {
       return id === 'scan' ? '<button type="button" class="g-tab g-scanbtn" data-go="scan" aria-label="Scan a sign">' + icon('scan') + '</button>' : t(id, all[id][0], all[id][1]);
     }).join('');
-    app.setAttribute('data-tier', me().age || 'g69');
+    app.setAttribute('data-tier', me().age || 'g68');
   }
   function show(name, arg) {
+    NOWV = { v: name, a: arg };
+    if (QUIZV.indexOf(name) < 0 && name !== 'welcome') HERE = NOWV;
     var onMap = name === 'home' || name === 'scan';
     if (!onMap) closeSheet();   // a pop-up left open behind a game would be out of date when you come back
     var setup = name === 'welcome';
@@ -1333,7 +1390,7 @@
   var SETUP = { add: false };
   VIEWS.welcome = function (step) {
     if (step !== 'pet') {
-      view.innerHTML = '<section class="g-welcome"><div class="g-welcomeart">' + guardianSVG(STOPS[0].id) + guardianSVG(STOPS[STOPS.length - 1].id) + '</div>' +
+      view.innerHTML = (SETUP.add ? '' : '<div class="g-welcometop">' + siteLink() + '</div>') + '<section class="g-welcome"><div class="g-welcomeart">' + guardianSVG(STOPS[0].id) + guardianSVG(STOPS[STOPS.length - 1].id) + '</div>' +
         '<h2 class="g-title">Forest Guardians</h2><p class="g-ask">Who\'s playing?</p><div class="g-agepick">' + AGES.map(function (a) {
           return '<button type="button" class="g-agebtn" data-age="' + a[0] + '">' + icon(a[2]) + '<span>' + a[1] + '</span></button>';
         }).join('') + '</div>' + (SETUP.add ? '<div class="g-actions">' + btn('light', 'back', 'Back', 'data-go="me"') + '</div>' : '') + '</section>';
@@ -1349,6 +1406,7 @@
     var s = stopById(id);
     if (!s) return VIEWS.home();
     var already = foundNow(me(), s.id);
+    if (!already) setAct('stop', s.id);
     var installFirst = canInstall() && foundCount() === 0;
     view.innerHTML =
       '<section class="g-stage" id="g-stage"><div class="g-snow" aria-hidden="true"></div>' + guardianSVG(s.id, 'g-pop') + '</section>' +
@@ -1392,6 +1450,7 @@
     });
     hopOnTap(view);
     CURRENT = s;
+    setAct('challenge', s.id); drawResume();
   };
 
   function stamp(s) {
@@ -1400,6 +1459,8 @@
     x.plays[s.id] = (x.plays[s.id] || 0) + 1;
     if (logVisit(s.id)) got += PTS.visit;
     var q = activeQuest(), qdone = null, back = null;
+    if (x.act && String(x.act.a) === String(s.id)) delete x.act;
+    NOWV = { v: 'stamped', a: s.id };
     if (q && q.stops.indexOf(s.id) >= 0 && !questDone(x, q) && q.stops.every(function (id) { return foundNow(x, id); })) {
       if (q.spot) { delete x.quest; back = parking(q.start); }   // a trip to one Guardian is done when it is found
       else { x.qdone[q.id + ':' + SEASON] = today(); got += PTS.quest; qdone = q.id; }
@@ -1610,7 +1671,9 @@
   var QUIZ_KEEP = 3 * 3600000;   // an unfinished quiz waits 3 hours (switching tabs, a phone call, the browser reloading the page)
   function keepQuiz() { var x = me(); if (QUIZ) { QUIZ.t = Date.now(); x.qnow = QUIZ; } else delete x.qnow; save(); }
   function startQuiz(list, back) {
-    QUIZ = { qs: list.filter(Boolean), i: 0, right: 0, back: back, ans: null };
+    var x0 = me(), was = openQuiz();
+    if (was && back.indexOf('card:') === 0 && String(was.back).indexOf('card:') !== 0) x0.qwait = was;   // a pop quiz on top of a paused trail quiz: the trail quiz waits
+    QUIZ = { qs: list.filter(Boolean), i: 0, right: 0, back: back, from: HERE, ans: null };
     keepQuiz();
     history.replaceState({ v: 'quizq' }, '', HOME);
     VIEWS.quizq();
@@ -1637,7 +1700,7 @@
     mine.forEach(function (sp) { qs.push(Q.fact(sp) || Q.photo(sp)); });
     startQuiz(shuffle(qs.filter(Boolean)), 'home');
   };
-  VIEWS.quizback = function () { return resumeQuiz() ? VIEWS.quizq() : VIEWS.quiz(); };
+  VIEWS.quizback = function () { if (resumeQuiz()) { QUIZ.from = HERE; return VIEWS.quizq(); } return VIEWS.quiz(); };
   VIEWS.popquiz = function (id) {
     var sp = speciesById(id);
     startQuiz([Q.photo(sp), Q.fact(sp) || Q.group(sp), Q.season(sp) || Q.group(sp)], 'card:' + sp.id);
@@ -1647,7 +1710,9 @@
     var q = QUIZ.qs[QUIZ.i];
     if (!q) return VIEWS.quizend();
     if (!QUIZ.open) { QUIZ.open = true; keepQuiz(); }
-    view.innerHTML = '<div class="g-progress"><button type="button" class="g-x" data-go="home" aria-label="Close the quiz">' + icon('close') + '</button><span class="g-bar"><i style="width:' + Math.round(100 * QUIZ.i / QUIZ.qs.length) + '%"></i></span><b>' + (QUIZ.i + 1) + ' / ' + QUIZ.qs.length + '</b></div>' +
+    NOWV = { v: 'quizq' }; drawResume();
+    var from = QUIZ.from || { v: 'home' };
+    view.innerHTML = '<div class="g-progress"><button type="button" class="g-x" ' + goArgs(from) + ' aria-label="Close the quiz and go back to ' + esc(placeOf(from).txt) + '. Your quiz waits for you.">' + icon('close') + '</button><span class="g-bar"><i style="width:' + Math.round(100 * QUIZ.i / QUIZ.qs.length) + '%"></i></span><b>' + (QUIZ.i + 1) + ' / ' + QUIZ.qs.length + '</b></div>' +
       '<p class="g-ask">' + esc(q.ask) + '</p><div class="g-choices ' + q.kind + (q.hide ? ' hide' : '') + '">' + q.choices.map(function (c, i) {
         return '<button type="button" class="g-choice" data-ans="' + i + '"' + (q.hide ? ' aria-label="Photo ' + (i + 1) + '"' : '') + '>' +
           (c.img ? '<img src="' + BASE + c.img + '" alt="">' : icon(c.icon)) + '<span class="g-cl">' + esc(c.label) + '</span></button>';
@@ -1683,15 +1748,19 @@
   VIEWS.quizend = function () {
     var stars = '';
     for (var i = 0; i < QUIZ.qs.length; i++) stars += '<span class="' + (i < QUIZ.right ? 'on' : '') + '">' + icon('star') + '</span>';
-    var back = QUIZ.back || 'home', met = [];
+    var from = QUIZ.from || (QUIZ.back && QUIZ.back.indexOf('card:') === 0 ? { v: 'card', a: QUIZ.back.slice(5) } : { v: 'home' }), met = [];
+    NOWV = { v: 'quizend' };
     QUIZ.qs.forEach(function (q) { if (q.sp && met.indexOf(q.sp) < 0) met.push(q.sp); });
     var x = me();
-    if (x.qnow) { delete x.qnow; save(); }
+    if (x.qnow) delete x.qnow;
+    if (x.qwait) { if (Date.now() - (x.qwait.t || 0) < QUIZ_KEEP) { x.qnow = x.qwait; x.qnow.open = false; } delete x.qwait; }   // the paused trail quiz comes back
+    save();
     view.innerHTML = '<section class="g-stage stamped" id="g-stage"><div class="g-quizstars">' + stars + '</div></section>' +
       '<h2 class="g-title">' + QUIZ.right + ' out of ' + QUIZ.qs.length + '</h2>' +
       '<ul class="g-met">' + met.map(function (id) { var sp = speciesById(id); return sp ? '<li><button type="button" data-card="' + id + '" aria-label="' + esc(sp.name) + '"><img src="' + BASE + sp.photo + '" alt=""><span>' + esc(sp.name) + '</span></button></li>' : ''; }).join('') + '</ul>' +
-      '<div class="g-actions">' + (back.indexOf('card:') === 0 ? btn('light', 'card', 'Back to the card', 'data-card="' + back.slice(5) + '"') : '') +
-      btn('', 'quiz', 'Another quiz', 'data-go="quiz"') + btn('big', 'map', 'Back to the map', 'data-go="home"') + '</div>';
+      '<div class="g-actions">' + btn('big', placeOf(from).ic, 'Back to ' + placeOf(from).txt, goArgs(from)) +
+      (openQuiz() ? btn('light', 'quiz', 'Finish my quiz', 'data-go="quizback"') : btn('light', 'quiz', 'Another quiz', 'data-go="quiz"')) + '</div>';
+    drawResume();
     if (QUIZ.right === QUIZ.qs.length) leaves(document.getElementById('g-stage'));
   };
 
@@ -1982,8 +2051,8 @@
     else if (b.hasAttribute('data-age')) { SETUP.age = a('data-age'); VIEWS.welcome('pet'); }
     else if (b.hasAttribute('data-newpet')) {
       var np = Number(a('data-newpet'));
-      if (SETUP.add || !store.explorers.length) { var nx1 = newExplorer(np); nx1.age = SETUP.age || 'g69'; store.explorers.push(nx1); store.cur = store.explorers.length - 1; }
-      else { me().pet = np; me().age = SETUP.age || 'g69'; }
+      if (SETUP.add || !store.explorers.length) { var nx1 = newExplorer(np); nx1.age = SETUP.age || 'g68'; store.explorers.push(nx1); store.cur = store.explorers.length - 1; }
+      else { me().pet = np; me().age = SETUP.age || 'g68'; }
       SETUP = { add: false }; save(); go('home');
     }
     else if (b.hasAttribute('data-checkin')) { closeSheet(); checkIn(a('data-checkin')); }
