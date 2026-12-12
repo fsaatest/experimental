@@ -1,5 +1,6 @@
 // Forest Guardians: a trail game inside friendsareas.ca. Demo, Dec 2026.
-// Everything stays on the phone: progress and photos in IndexedDB, nothing is sent anywhere, no names, no GPS.
+// Everything stays on the phone: progress and photos in IndexedDB, nothing is sent anywhere, no names. Location is used only
+// while the map is open (the dot, "a Guardian is near", metres walked) and is never stored or sent. Map: OpenStreetMap (tools/osm_map.py).
 // Stops come from data/guardians.json; species facts, photos and month counts come from iNaturalist (data/species.json,
 // made by tools/inat.py). Drawings are placeholders until an illustrator draws the real ones.
 (function () {
@@ -58,14 +59,20 @@
   ];
   var MAX_EXPLORERS = 4;
   var store = { v: 2, cur: 0, explorers: [] };
-  function newExplorer(pet) { return { pet: pet, found: {}, plays: {}, cards: {}, quiz: {}, visits: [] }; }
+  function newExplorer(pet) { return fill({ pet: pet }); }
+  function fill(x) {   // every record an explorer keeps (older passports get the new ones empty)
+    ['found', 'plays', 'cards', 'quiz', 'qdone', 'adone', 'walk', 'snaps', 'qday', 'fvisit', 'spots'].forEach(function (k) { if (!x[k] || typeof x[k] !== 'object') x[k] = {}; });
+    if (!Array.isArray(x.visits)) x.visits = [];
+    if (x.quest && x.quest.acts && !x.plan) x.plan = { d: x.quest.d, acts: x.quest.acts, done: x.quest.done || {} };   // missions used to live on the quest
+    return x;
+  }
   function me() { return store.explorers[store.cur]; }
-  function save() { return setKV('passport', store); }
+  function save() { if (store.explorers.length) { checkMissions(); drawBar(); } return setKV('passport', store); }
   function today() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function nowTime() { var d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function migrate(p) {   // the first demo kept one passport: { found: { stop: date } }
-    if (p && p.explorers && p.explorers.length) { store = p; if (store.cur >= store.explorers.length) store.cur = 0; return; }
+    if (p && p.explorers && p.explorers.length) { store = p; store.explorers.forEach(fill); if (store.cur >= store.explorers.length) store.cur = 0; return; }
     var x = newExplorer(0);
     if (p && p.found) Object.keys(p.found).forEach(function (id) {
       var d = p.found[id], s = seasonOfMonth(Number(String(d).slice(5, 7)) - 1);
@@ -81,10 +88,12 @@
   function nextStop() { var x = me(); return STOPS.filter(function (s) { return !foundNow(x, s.id); })[0] || null; }
   function stopById(id) { return STOPS.filter(function (s) { return s.id === id; })[0] || null; }
   function allStamps(x) { var n = 0; STOPS.forEach(function (s) { n += Object.keys(stampsOf(x, s.id)).length; }); return n; }
-  var PTS = { stamp: 10, card: 3, quiz: 5, visit: 5 };
+  var PTS = { stamp: 10, card: 3, quiz: 5, visit: 5, quest: 20, act: 5, km: 5, forest: 10, spot: 1 };
   function points(x) {
     return allStamps(x) * PTS.stamp + Object.keys(x.cards).length * PTS.card +
-      Object.keys(x.quiz).filter(function (k) { return x.quiz[k]; }).length * PTS.quiz + x.visits.length * PTS.visit;
+      Object.keys(x.quiz).filter(function (k) { return x.quiz[k]; }).length * PTS.quiz + x.visits.length * PTS.visit +
+      Object.keys(x.qdone).length * PTS.quest + Object.keys(x.adone).length * PTS.act + Math.floor(totalWalk(x) / 1000) * PTS.km +
+      forestStamps(x) * PTS.forest + totalSpots(x) * PTS.spot;
   }
   var LEVELS = [[0, 'Seed'], [40, 'Sprout'], [100, 'Sapling'], [200, 'Young tree'], [350, 'Tall tree'], [600, 'Forest Guardian']];
   function level(p) {
@@ -93,12 +102,22 @@
     var next = LEVELS[i + 1];
     return { n: i, name: LEVELS[i][1], pct: next ? Math.round(100 * (p - LEVELS[i][0]) / (next[0] - LEVELS[i][0])) : 100, next: next ? next[0] : null };
   }
-  function logVisit(stopId) {     // one diary line per day: first time seen, and the Guardians found that day
+  function logVisit(stopId, fid) {     // one diary line per day: first time seen, the forests, and the Guardians found that day
     var x = me(), d = today(), v = x.visits.filter(function (a) { return a.d === d; })[0], isNew = !v;
-    if (!v) { v = { d: d, t: nowTime(), stops: [] }; x.visits.push(v); }
+    if (!v) { v = { d: d, t: nowTime(), stops: [], f: [] }; x.visits.push(v); }
+    if (!v.f) v.f = [];
     if (stopId && v.stops.indexOf(stopId) < 0) v.stops.push(stopId);
+    fid = fid || (stopId && (stopById(stopId) || {}).forest);
+    if (fid) {
+      if (v.f.indexOf(fid) < 0) v.f.push(fid);
+      var fv = x.fvisit[fid] = x.fvisit[fid] || {};
+      if (!fv[SEASON]) { fv[SEASON] = d; plus(PTS.forest); }   // a forest stamp: first visit to this forest this season
+    }
     return isNew;
   }
+  function forestStamps(x) { return Object.keys(x.fvisit).reduce(function (a, k) { return a + Object.keys(x.fvisit[k]).length; }, 0); }
+  function totalSpots(x) { return Object.keys(x.spots).reduce(function (a, k) { return a + x.spots[k].length; }, 0); }
+  function hereToday(x, fid) { var v = x.visits.filter(function (a) { return a.d === today(); })[0]; return !!(v && v.f && v.f.indexOf(fid) >= 0); }
 
   // ------------------------------------------------------------------ passport code: this explorer's season stamps (5 Guardians x 4 seasons), with a check letter
   var CHK = 'ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -244,8 +263,21 @@
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   var ICON = {
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+    tree: '<path d="M12 22v-5M8 17h8l-3-4h2l-3-4h2l-4-6-4 6h2l-3 4h2z" transform="translate(0 -1)"/>',
+    down: '<path d="M6 9l6 6 6-6"/>',
+    binoculars: '<circle cx="6.5" cy="15.5" r="3.5"/><circle cx="17.5" cy="15.5" r="3.5"/><path d="M10 15.5h4M4 13l2-8h3l1 8M20 13l-2-8h-3l-1 8"/>',
+    pin: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+    route: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/>',
+    here: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><path d="M9 9.5l2 2 4-4"/>',
+    trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6v4H9z"/>',
+    locate: '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="8"/>',
+    fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path d="M8 15c2-5 6-1 8-6"/>',
+    walk: '<circle cx="13" cy="4" r="2"/><path d="M10 21l2-6 3 3v3M12 15l-1-5 4 2 2 3M11 10l-3 2-1 3"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    car: '<path d="M4 16v-4l2-5h12l2 5v4zM4 16v2h3v-2M17 16v2h3v-2M4 12h16"/><circle cx="8" cy="14" r=".6"/><circle cx="16" cy="14" r=".6"/>',
     // the six levels as a growing plant (no words, so "3" reads as points, not "3 seeds")
-    lv0: '<ellipse cx="12" cy="15" rx="4" ry="5"/><path d="M12 10c0-2 1-3 2-4"/>',
+    lv0: '<path d="M3 20h18"/><path d="M12 20c-3.5 0-5-2.2-5-4.5S9 11 12 10c3 1 5 3.2 5 5.5S15.5 20 12 20z"/><path d="M12 10V7"/>',
     lv1: '<path d="M12 21v-8M8 21h8"/><path d="M12 13c-4 0-6-2-6-5 3 0 6 1 6 5zM12 11c0-3 2-5 6-5 0 3-2 5-6 5z"/>',
     lv2: '<path d="M12 21V9M8 21h8"/><path d="M12 9c-3-1-5-3-5-6 3 0 5 2 5 6zM12 9c3-1 5-3 5-6-3 0-5 2-5 6zM12 15c-3 0-5-2-5-4 3 0 5 1 5 4zM12 15c3 0 5-2 5-4-3 0-5 1-5 4z"/>',
     lv3: '<path d="M12 21v-6M8 21h8"/><circle cx="12" cy="10" r="5"/>',
@@ -353,70 +385,663 @@
     if (name !== 'quizq') leaveQuiz();
     if (push !== false) history.pushState({ v: name, a: arg }, '', HOME);
     stopCamera();
-    window.scrollTo(0, 0);
-    (VIEWS[name] || VIEWS.home)(arg);
+    show(name, arg);
   }
   window.addEventListener('popstate', function (e) {
     var s = e.state || { v: 'home' };
     if (s.v !== 'quizq') leaveQuiz();
     stopCamera();
     CURRENT = null;
-    (VIEWS[s.v] || VIEWS.home)(s.a);
+    show(s.v, s.a);
   });
 
   // ------------------------------------------------------------------ views
   var VIEWS = {};
 
-  function explorerBar() {
+  // ------------------------------------------------------------------ app shell: a slim top bar, the map or a screen, and a tab bar
+  var bar = document.getElementById('g-bar'), tabs = document.getElementById('g-tabs'), mapwrap = document.getElementById('g-mapwrap');
+  var TAB_OF = { home: 'map', scan: 'map', spot: 'map', spotted: 'map', quests: 'quests', plan: 'quests', cards: 'cards', card: 'cards', collection: 'cards', quiz: 'cards',
+    quizq: 'cards', quizend: 'cards', popquiz: 'cards', me: 'me', diary: 'me', memory: 'me', code: 'me', grownups: 'me', adults: 'me',
+    certificate: 'me', addpet: 'me' };
+  function drawBar() {
+    if (!store.explorers.length) return;
     var x = me(), p = points(x), lv = level(p);
+    bar.innerHTML = '<a class="g-home" href="' + BASE + '/" aria-label="Friends of the Saskatoon Afforestation Areas website"><img src="' + BASE + '/img/logo-mark.png" alt="" width="34" height="34"></a>' +
+      '<button type="button" class="g-who" data-go="me" aria-label="Me: ' + p + ' points, level ' + lv.name + '">' + petBadge(x) +
+      '<span class="g-lvl">' + icon('lv' + lv.n) + '<span class="g-bar2"><i style="width:' + lv.pct + '%"></i></span></span>' +
+      '<span class="g-pts">' + icon('star') + '<b>' + p + '</b></span></button>' +
+      (DATA.draft ? '<span class="g-draft" title="Demo: draft signs, courses and drawings">Demo</span>' : '');
+  }
+  function drawTabs(active) {
+    function t(id, ic, label) {
+      return '<button type="button" class="g-tab' + (active === id ? ' on' : '') + '" data-go="' + (id === 'map' ? 'home' : id) + '"' +
+        (active === id ? ' aria-current="page"' : '') + '>' + icon(ic) + '<span>' + label + '</span></button>';
+    }
+    tabs.innerHTML = t('map', 'map', 'Map') + t('quests', 'flag', 'Plan') +
+      '<button type="button" class="g-tab g-scanbtn" data-go="scan" aria-label="Scan a sign">' + icon('scan') + '</button>' +
+      t('cards', 'cards', 'Cards') + t('me', 'trophy', 'Me');
+  }
+  function show(name, arg) {
+    var onMap = name === 'home' || name === 'scan';
+    if (!onMap) closeSheet();   // a pop-up left open behind a game would be out of date when you come back
+    mapwrap.hidden = !onMap; view.hidden = onMap;
+    app.classList.toggle('on-map', onMap);
+    drawBar(); drawTabs(TAB_OF[name] || '');
+    view.scrollTop = 0;
+    (VIEWS[name] || VIEWS.home)(arg);
+  }
+
+  // ------------------------------------------------------------------ the forest map: drawn on the phone from OpenStreetMap data (works offline, no map server)
+  var MAPD = DATA.map, NEAR = 40;
+  function toXY(lat, lng) { return [(lng - MAPD.origin[1]) * MAPD.k[0], (MAPD.origin[0] - lat) * MAPD.k[1]]; }
+  function dist(a, b) { return Math.sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])); }
+  function pathD(f, close) { var s = ''; for (var i = 0; i < f.length; i += 2) s += (i ? 'L' : 'M') + f[i] + ' ' + f[i + 1]; return s + (close ? 'Z' : ''); }
+  function many(list, close) { return list.map(function (f) { return pathD(f, close); }).join(''); }
+  function stopXY(s) { return toXY(s.lat, s.lng); }
+  function parking(name) { return DATA.parking.filter(function (p) { return p.name === name; })[0] || DATA.parking[0]; }
+  function questById(id) {
+    id = String(id || '');
+    if (id.indexOf('spot:') === 0) {   // a trip to one Guardian and back
+      var s = stopById(id.slice(5)), r = (MAPD.spots || []).filter(function (o) { return o.id === id.slice(5); })[0];
+      if (!s || !r) return null;
+      return { id: id, spot: true, name: foundNow(me(), s.id) ? s.name : 'Hidden Guardian', start: r.start, stops: [s.id], m: r.m, line: r.line, level: 1, forest: s.forest || 'rsbb' };
+    }
+    return (DATA.quests || []).filter(function (q) { return q.id === id; })[0] || null;
+  }
+  var FORESTS = (DATA.forests || []).map(function (f) {
+    var m = (MAPD.forests || []).filter(function (o) { return o.id === f.id; })[0] || {}, o = {};
+    Object.keys(f).forEach(function (k) { o[k] = f[k]; }); o.b = m.b; return o;
+  });
+  function forestById(id) { return FORESTS.filter(function (f) { return f.id === id; })[0] || FORESTS[0]; }
+  function curForest() { return forestById(me().forest || 'rsbb'); }
+  function stopsIn(fid) { return STOPS.filter(function (s) { return (s.forest || 'rsbb') === fid; }); }
+  function forestGo(f) {   // where directions to a forest point: its first entrance, or the middle of the area
+    var p = DATA.parking.filter(function (q) { return q.forest === f.id; })[0];
+    return p || { lat: (f.box[0] + f.box[2]) / 2, lng: (f.box[1] + f.box[3]) / 2, name: f.short };
+  }
+  function boxGap(xy, b) { var dx = Math.max(b[0] - xy[0], 0, xy[0] - b[2]), dy = Math.max(b[1] - xy[1], 0, xy[1] - b[3]); return Math.sqrt(dx * dx + dy * dy); }
+  function forestAt(xy, pad) {   // the nearest forest, if it is within pad metres (George Genereux and St. Barbe Baker are neighbours)
+    var best = null, bd = pad + 1;
+    FORESTS.forEach(function (f) { if (!f.b) return; var d = boxGap(xy, f.b); if (d < bd) { bd = d; best = f; } });
+    return best;
+  }
+  function forestHere() {   // the forest this explorer is in right now: by location, or because they said "we're here" today
+    if (GPS.xy) { var f = forestAt(GPS.xy, 400); if (f) return f.id; }
+    var x = me(); return hereToday(x, x.forest || 'rsbb') ? (x.forest || 'rsbb') : null;
+  }
+  function planToday() { var x = me(); return x.plan && x.plan.d === today() ? x.plan : null; }
+  function activeQuest() { var x = me(); return x.quest ? questById(x.quest.id) : null; }
+  function bbox(f) {
+    var b = [1e9, 1e9, -1e9, -1e9];
+    for (var i = 0; i < f.length; i += 2) { b[0] = Math.min(b[0], f[i]); b[1] = Math.min(b[1], f[i + 1]); b[2] = Math.max(b[2], f[i]); b[3] = Math.max(b[3], f[i + 1]); }
+    return b;
+  }
+  var COL = {   // map colours by season: the aspen woods turn gold in fall and pale in winter
+    spring: { wood: '#8cc47a', woodEdge: '#5f9e57' }, summer: { wood: '#6fb563', woodEdge: '#4a8c45' },
+    fall: { wood: '#e0b04c', woodEdge: '#c0862b' }, winter: { wood: '#9fcbb0', woodEdge: '#6e9f82' }
+  }[SEASON];
+  var LAYERS = null;
+  function layers(detail) {   // the map drawing, with colours written in, so the same drawing also works on a share card
+    var L = MAPD.layers;
+    if (!LAYERS) LAYERS = {
+      park: L.parks.map(function (p) { return pathD(p.p, true); }).join(''), scrub: many(L.scrub, true), wood: many(L.wood, true),
+      water: many(L.water, true), roads: many(L.roads), rail: many(L.rail), trails: many(L.trails)
+    };
+    var ns = detail ? ' vector-effect="non-scaling-stroke"' : '';
+    return '<path d="' + LAYERS.park + '" fill="#e6efd3" stroke="#9cbf86" stroke-width="' + (detail ? 2 : 8) + '"' + ns + '/>' +
+      '<path d="' + LAYERS.scrub + '" fill="#d6e6b8"/>' +
+      '<path d="' + LAYERS.wood + '" fill="' + COL.wood + '" stroke="' + COL.woodEdge + '" stroke-width="' + (detail ? 1 : 4) + '"' + ns + '/>' +
+      (detail ? '<path d="' + LAYERS.wood + '" fill="url(#g-trees)"/>' : '') +
+      '<path d="' + LAYERS.water + '" fill="#86c8ec" stroke="#4fa5d6" stroke-width="' + (detail ? 1.5 : 5) + '"' + ns + '/>' +
+      (detail ? '<path d="' + LAYERS.roads + '" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"' + ns + '/>' +
+        '<path d="' + LAYERS.rail + '" fill="none" stroke="#b9b3a4" stroke-width="1" stroke-opacity=".7"' + ns + '/>' : '') +
+      '<path d="' + LAYERS.trails + '" fill="none" stroke="#a9773f" stroke-width="' + (detail ? 2.2 : 6) + '" stroke-linecap="round" stroke-linejoin="round"' +
+      (detail ? ' stroke-dasharray="1 4.5"' : ' stroke-opacity=".55"') + ns + '/>';
+  }
+  function routeSVG(q, w) {   // the quest route: a white edge and an orange line
+    var d = pathD(q.line);
+    return '<path d="' + d + '" fill="none" stroke="#fff" stroke-width="' + (w * 1.9) + '" stroke-linecap="round" stroke-linejoin="round"' + (w < 20 ? ' vector-effect="non-scaling-stroke"' : '') + '/>' +
+      '<path class="m-route" d="' + d + '" fill="none" stroke="#ee6a1f" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"' + (w < 20 ? ' vector-effect="non-scaling-stroke"' : '') + '/>';
+  }
+  function miniMap(q, cls) {   // a small picture of one quest's route
+    var b = bbox(q.line), pad = 140, w = b[2] - b[0] + 2 * pad, h = Math.max(b[3] - b[1] + 2 * pad, w * .5);
+    var y0 = (b[1] + b[3]) / 2 - h / 2;
+    var start = toXY(parking(q.start).lat, parking(q.start).lng);
+    return '<svg class="g-mini ' + (cls || '') + '" viewBox="' + (b[0] - pad) + ' ' + y0 + ' ' + w + ' ' + h + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" preserveAspectRatio="xMidYMid meet">' +
+      '<rect x="' + (b[0] - pad) + '" y="' + y0 + '" width="' + w + '" height="' + h + '" fill="#efe7d2"/>' + layers(false) + routeSVG(q, Math.max(9, w / 120)) +
+      q.stops.map(function (id) { var p = stopXY(stopById(id)); return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + w / 45 + '" fill="#fff" stroke="#29503d" stroke-width="' + w / 160 + '"/>'; }).join('') +
+      '<rect x="' + (start[0] - w / 40) + '" y="' + (start[1] - w / 40) + '" width="' + w / 20 + '" height="' + w / 20 + '" rx="' + w / 120 + '" fill="#2f6fb0"/></svg>';
+  }
+
+  var MV = null;   // the live map: { el, world, pins, tx, ty, z (screen pixels per metre), w, h }
+  function buildMap() {
+    mapwrap.innerHTML = '<div class="g-map" id="g-map"><svg class="g-msvg" aria-hidden="true">' +
+      '<defs><pattern id="g-trees" width="34" height="30" patternUnits="userSpaceOnUse"><circle cx="8" cy="9" r="5" fill="' + COL.woodEdge + '" opacity=".55"/>' +
+      '<circle cx="25" cy="23" r="6" fill="' + COL.woodEdge + '" opacity=".45"/></pattern></defs>' +
+      '<rect x="-20000" y="-20000" width="40000" height="40000" fill="#efe7d2"/><g id="g-mworld">' + layers(true) +
+      '<g id="g-mroute"></g><circle id="g-macc" r="0" cx="0" cy="0" fill="rgba(47,111,176,.15)" stroke="rgba(47,111,176,.5)" stroke-width="1" vector-effect="non-scaling-stroke"/></g></svg>' +
+      '<div class="g-pins" id="g-pins"></div></div>' +
+      '<div class="g-mtop" id="g-mtop"></div>' +
+      '<div class="g-mside"><button type="button" class="g-mbtn" id="g-locate" data-locate aria-label="Show where I am">' + icon('locate') + '</button>' +
+      '<button type="button" class="g-mbtn" data-fit aria-label="Show the whole route">' + icon('fit') + '</button></div>' +
+      '<button type="button" class="g-spotfab" data-go="spot">' + icon('binoculars') + '<span>Spot</span></button>' +
+      '<div class="g-near" id="g-near" hidden></div>' +
+      '<p class="g-mcredit">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>' +
+      '<div class="g-sheet" id="g-sheet" hidden></div>';
+    MV = { el: document.getElementById('g-map'), world: document.getElementById('g-mworld'), pins: document.getElementById('g-pins'), tx: 0, ty: 0, z: .3, w: 1, h: 1 };
+    gestures(MV.el);
+    if (window.ResizeObserver) new ResizeObserver(function () {
+      var cx = (MV.w / 2 - MV.tx) / MV.z, cy = (MV.h / 2 - MV.ty) / MV.z;
+      measure(); if (!MV.w) return;
+      if (!MV.fitted) { MV.fitted = true; fitStart(); } else { MV.tx = MV.w / 2 - cx * MV.z; MV.ty = MV.h / 2 - cy * MV.z; place(); }
+    }).observe(MV.el);
+  }
+  function measure() { MV.w = MV.el.clientWidth; MV.h = MV.el.clientHeight; }
+  function viewBox() { var b = curForest().b, m = 600; return [b[0] - m, b[1] - m, b[2] + m, b[3] + m]; }
+  function minZ() { var b = viewBox(); return Math.min(MV.w / (b[2] - b[0]), MV.h / (b[3] - b[1])) * .8; }
+  function clampZ(z) { return Math.max(minZ(), Math.min(4, z)); }
+  function clampPan() {
+    var b = viewBox();
+    MV.tx = Math.min(MV.w * .75 - b[0] * MV.z, Math.max(MV.w * .25 - b[2] * MV.z, MV.tx));
+    MV.ty = Math.min(MV.h * .75 - b[1] * MV.z, Math.max(MV.h * .25 - b[3] * MV.z, MV.ty));
+  }
+  function place() {
+    clampPan();
+    MV.world.setAttribute('transform', 'translate(' + MV.tx.toFixed(1) + ' ' + MV.ty.toFixed(1) + ') scale(' + MV.z.toFixed(5) + ')');
+    MV.pins.querySelectorAll('[data-x]').forEach(function (p) {
+      p.style.transform = 'translate(' + (MV.tx + p.getAttribute('data-x') * MV.z).toFixed(1) + 'px,' + (MV.ty + p.getAttribute('data-y') * MV.z).toFixed(1) + 'px)';
+    });
+    MV.el.classList.toggle('far', MV.z < .35);   // zoomed out: smaller pins
+  }
+  function frame(b, pad) {   // the zoom and pan that fit box b on screen, below the quest bar and above the tab bar
+    var t = document.getElementById('g-mtop'), top = (t && t.offsetHeight || 50) + 50, bot = 70;   // pins stand about 50 px above their spot   // room for the forest and trip chips, and the Spot button
+    var z = clampZ(Math.min((MV.w - 2 * pad) / Math.max(1, b[2] - b[0]), (MV.h - 2 * pad - top - bot) / Math.max(1, b[3] - b[1])));
+    return { z: z, tx: MV.w / 2 - (b[0] + b[2]) / 2 * z, ty: (MV.h + top - bot) / 2 - (b[1] + b[3]) / 2 * z };
+  }
+  function flyTo(t) {   // a short smooth move to a new view
+    if (LESS_MOTION) { MV.tx = t.tx; MV.ty = t.ty; MV.z = t.z; return place(); }
+    var s = { tx: MV.tx, ty: MV.ty, z: MV.z }, t0 = performance.now();
+    (function step(now) {
+      var k = Math.min(1, (now - t0) / 550), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      MV.z = s.z + (t.z - s.z) * e; MV.tx = s.tx + (t.tx - s.tx) * e; MV.ty = s.ty + (t.ty - s.ty) * e;
+      place();
+      if (k < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+  function startBox() {   // what to show first: the trip's route, else the part of the forest with the signs, else the whole forest
+    var q = activeQuest(), fo = curForest(), f = [];
+    if (q && q.forest === fo.id) return bbox(q.line);
+    stopsIn(fo.id).forEach(function (s) { f = f.concat(stopXY(s)); });
+    if (!f.length) return fo.b;
+    DATA.parking.forEach(function (p) { if (p.forest === fo.id) f = f.concat(toXY(p.lat, p.lng)); });
+    var b = bbox(f); return [b[0] - 80, b[1] - 120, b[2] + 80, b[3] + 120];
+  }
+  function fitStart() { var t = frame(startBox(), 24); MV.z = t.z; MV.tx = t.tx; MV.ty = t.ty; place(); }
+  function goForest(fid, fly) {   // switch the map to another forest
+    var x = me(), moved = (x.forest || 'rsbb') !== fid;
+    x.forest = fid; save();
+    if (!MV || !MV.w) return;
+    drawTop();
+    if (moved || !fly) fitStart(); else flyTo(frame(startBox(), 24));
+  }
+  function centreOn(xy, z) { z = clampZ(z || MV.z); flyTo({ z: z, tx: MV.w / 2 - xy[0] * z, ty: (MV.h + 60) / 2 - xy[1] * z }); }
+  function gestures(el) {   // drag to move, pinch or mouse wheel to zoom; a tap on the map closes the pop-up sheet
+    var pts = {}, g0 = null, moved = 0;
+    function info() {
+      var ids = Object.keys(pts), r = el.getBoundingClientRect(), cx = 0, cy = 0, d = 0;
+      ids.forEach(function (i) { cx += pts[i][0]; cy += pts[i][1]; });
+      cx = cx / ids.length - r.left; cy = cy / ids.length - r.top;
+      if (ids.length > 1) d = Math.hypot(pts[ids[0]][0] - pts[ids[1]][0], pts[ids[0]][1] - pts[ids[1]][1]);
+      return { n: ids.length, cx: cx, cy: cy, d: d };
+    }
+    function begin() { var i = info(); g0 = { tx: MV.tx, ty: MV.ty, z: MV.z, cx: i.cx, cy: i.cy, d: i.d, n: i.n }; }
+    el.addEventListener('pointerdown', function (e) {
+      if (e.button) return;
+      pts[e.pointerId] = [e.clientX, e.clientY];
+      if (Object.keys(pts).length === 1) moved = 0;
+      begin();
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (!(e.pointerId in pts)) return;
+      pts[e.pointerId] = [e.clientX, e.clientY];
+      var i = info();
+      if (i.n !== g0.n) return begin();
+      var z = i.n > 1 && g0.d ? clampZ(g0.z * i.d / g0.d) : g0.z;
+      var wx = (g0.cx - g0.tx) / g0.z, wy = (g0.cy - g0.ty) / g0.z;
+      MV.z = z; MV.tx = i.cx - wx * z; MV.ty = i.cy - wy * z;
+      moved = Math.max(moved, Math.hypot(i.cx - g0.cx, i.cy - g0.cy));
+      if (moved > 8) { GPS.follow = false; locBtn(); }
+      place();
+    });
+    function up(e) {
+      if (!(e.pointerId in pts)) return;
+      delete pts[e.pointerId];
+      if (Object.keys(pts).length) begin();
+      else if (moved <= 8 && !e.target.closest('.g-pin')) closeSheet();
+    }
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    el.addEventListener('click', function (e) { if (moved > 8) { e.stopPropagation(); e.preventDefault(); } }, true);   // a drag that ends on a pin is not a tap
+    el.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      var r = el.getBoundingClientRect(), cx = e.clientX - r.left, cy = e.clientY - r.top;
+      var z = clampZ(MV.z * Math.exp(-e.deltaY * .0015)), wx = (cx - MV.tx) / MV.z, wy = (cy - MV.ty) / MV.z;
+      MV.z = z; MV.tx = cx - wx * z; MV.ty = cy - wy * z; place();
+    }, { passive: false });
+  }
+  function drawPins() {
+    var x = me(), q = activeQuest(), h = '';
+    DATA.parking.forEach(function (p) {
+      var xy = toXY(p.lat, p.lng), start = q && q.start === p.name;
+      h += '<button type="button" class="g-pin g-ppin' + (start ? ' start' : '') + '" data-park="' + p.name + '" data-x="' + xy[0] + '" data-y="' + xy[1] + '" aria-label="Parking ' + p.name + '">' +
+        (start ? icon('flag') : '') + '<b>' + (p.name.length > 3 ? 'P' : p.name) + '</b></button>';
+    });
+    STOPS.forEach(function (s) {
+      var xy = stopXY(s), f = foundNow(x, s.id), n = q ? q.stops.indexOf(s.id) : -1;
+      h += '<button type="button" class="g-pin g-spin' + (f ? ' found' : '') + (q && n < 0 ? ' off' : '') + (GPS.near === s.id ? ' close' : '') + '" data-pin="' + s.id + '" data-x="' + xy[0] + '" data-y="' + xy[1] + '" aria-label="' + (f ? esc(s.name) : 'A hidden Guardian') + '">' +
+        '<span class="g-pinbody">' + guardianSVG(s.id) + '</span>' + (f ? '<i class="g-pinok">' + icon('check') + '</i>' : '<i class="g-pinq">?</i>') +
+        (n >= 0 && !f ? '<b class="g-pinn">' + (n + 1) + '</b>' : '') + '</button>';
+    });
+    h += '<div class="g-medot" id="g-medot"' + (GPS.xy ? ' data-x="' + GPS.xy[0] + '" data-y="' + GPS.xy[1] + '"' : ' hidden') + '><i></i></div>';
+    MV.pins.innerHTML = h;
+    place();
+  }
+  function drawRoute() {
+    var q = activeQuest();
+    document.getElementById('g-mroute').innerHTML = q ? routeSVG(q, 7) + '<path class="m-ants" d="' + pathD(q.line) + '" fill="none" stroke="#fff" stroke-width="2.2" stroke-dasharray="2 14" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' : '';
+  }
+  function nextOnQuest(q) { var x = me(); return q.stops.map(stopById).filter(function (s) { return !foundNow(x, s.id); })[0] || null; }
+  function km(m) { return (m / 1000).toFixed(1) + ' km'; }
+  function mins(q) { return Math.round((q.m / 1000 / 2.5 * 60 + q.stops.length * 5) / 5) * 5 + ' min'; }   // a child's pace, about 2.5 km an hour, plus 5 minutes a sign
+  function drawTop() {
+    var q = activeQuest(), x = me(), el = document.getElementById('g-mtop'), fo = curForest(), pl = planToday();
+    var h = '<button type="button" class="g-fchip" data-forests aria-label="Change forest: ' + esc(fo.name) + '">' + icon('tree') + '<span>' + esc(fo.short) + '</span>' + icon('down') + '</button>';
+    if (q) {
+      var nx = nextOnQuest(q), dots = q.stops.map(function (id) { return '<i class="' + (foundNow(x, id) ? 'on' : '') + '"></i>'; }).join('');
+      var far = nx && GPS.xy ? Math.round(dist(GPS.xy, stopXY(nx)) / 10) * 10 : null;
+      h += '<button type="button" class="g-qchip" data-qsheet>' +
+        '<span class="g-qtext"><strong>' + esc(q.name) + '</strong><span class="g-dots">' + dots + '</span></span>' +
+        (nx ? '<span class="g-qnext">' + guardianSVG(nx.id, 'sil') + (far !== null ? '<b>' + (far >= 1000 ? km(far) : far + ' m') + '</b>' : '') + '</span>'
+          : '<span class="g-qnext done">' + icon('trophy') + '</span>') + '</button>';
+    } else if (pl && pl.acts.length) {
+      var done = pl.acts.filter(function (aid) { var a = actById(aid); return a && actProgress(a)[0] >= (a.n || 1); }).length;
+      h += '<button type="button" class="g-qchip" data-qsheet>' + icon('binoculars') + '<span class="g-qtext"><strong>Exploring</strong><span class="g-dots">' +
+        pl.acts.map(function (aid, i) { return '<i class="' + (i < done ? 'on' : '') + '"></i>'; }).join('') + '</span></span></button>';
+    }
+    el.innerHTML = h;
+  }
+  VIEWS.home = function () {
+    if (!MV) buildMap();
+    measure();
+    drawRoute(); drawPins(); drawTop(); locBtn();
+    if (MV.w && !MV.fitted) { MV.fitted = true; fitStart(); }
+  };
+  VIEWS.scan = function () { VIEWS.home(); openCamera('scan'); };
+
+  // the pop-up sheet over the map: a Guardian, a parking lot, the quest
+  function openSheet(html) {
+    var s = document.getElementById('g-sheet');
+    s.innerHTML = '<button type="button" class="g-x g-sheetx" data-sheetclose aria-label="Close">' + icon('close') + '</button>' + html;
+    s.hidden = false; hopOnTap(s);
+  }
+  function closeSheet() { var s = document.getElementById('g-sheet'); if (s && !s.hidden) { s.hidden = true; s.innerHTML = ''; } }
+  function dirLink(p, label) {
+    return '<a class="g-btn light" href="https://www.google.com/maps/dir/?api=1&amp;destination=' + p.lat + ',' + p.lng + '" target="_blank" rel="noopener">' + icon('car') + '<span>' + label + '</span></a>';
+  }
+  function pinSheet(id) {
+    var s = stopById(id), x = me(), f = foundNow(x, s.id), st = stampsOf(x, s.id);
+    var far = GPS.xy ? Math.round(dist(GPS.xy, stopXY(s)) / 10) * 10 : null;
+    var marks = SEASONS.map(function (se) { return '<i class="' + (st[se] ? 'on ' : '') + 's-' + se + '" title="' + SEASON_NAME[se] + '"></i>'; }).join('');
+    openSheet('<div class="g-sheethead"><div class="g-sheetgd' + (f ? '' : ' sil') + '">' + guardianSVG(s.id) + '</div><div><h2>' + (f ? esc(s.name) : '?') + '</h2>' +
+      '<span class="g-seasons" aria-label="Seasons found">' + marks + '</span>' + (far !== null ? '<p class="g-far">' + icon('walk') + ' ' + (far >= 1000 ? km(far) : far + ' m') + '</p>' : '') + '</div></div>' +
+      '<div class="g-row g-sheetbtns">' + (f ? btn('small', 'card', 'My card', 'data-card="' + s.taxon + '"') + btn('light small', 'selfie', 'Photo with me', 'data-cam="selfie" data-arg="' + s.id + '"')
+        : btn('small', 'scan', 'Scan my sign', 'data-go="scan"') + (DATA.draft ? btn('light small', 'next', 'Pretend I\'m here', 'data-stop="' + s.id + '"') : '')) +
+      (questById('spot:' + s.id) ? btn('light small', 'route', 'Take me there', 'data-go="plan" data-arg="s:' + s.id + '"') : '') + '</div>');
+  }
+  function parkSheet(name) {
+    var p = parking(name);
+    openSheet('<div class="g-sheethead"><span class="g-ppin big"><b>' + (p.name.length > 3 ? 'P' : p.name) + '</b></span><div><h2>' + (p.where ? 'Entrance' : 'Parking ' + p.name) + '</h2>' +
+      (p.where ? '<p class="g-small">' + esc(p.where) + '</p>' : '') + '</div></div><div class="g-sheetbtns">' + dirLink(p, 'Directions in Google Maps') + '</div>');
+  }
+  function questSheet() {   // today's trip and missions
+    var q = activeQuest(), x = me(), pl = planToday();
+    if (!q && !pl) return;
+    var gds = q ? '<ul class="g-qgds">' + q.stops.map(function (id) { var f = foundNow(x, id); return '<li class="' + (f ? 'on' : '') + '">' + guardianSVG(id, f ? '' : 'sil') + (f ? '<i>' + icon('check') + '</i>' : '') + '</li>'; }).join('') + '</ul>' : '';
+    var acts = (pl ? pl.acts : []).map(function (aid) {
+      var a = actById(aid); if (!a) return '';
+      var pr = actProgress(a), done = pr[0] >= pr[1];
+      return '<li><button type="button" class="g-mission' + (done ? ' on' : '') + '"' + (!a.auto && !done ? ' data-mdone="' + a.id + '"' : ' disabled') + '>' + icon(a.icon) +
+        '<span>' + esc(a.label) + '</span><b>' + (done ? icon('check') : a.auto ? pr[0] + '/' + pr[1] : icon('plus')) + '</b></button></li>';
+    }).join('');
+    var done = q && !q.spot && questDone(x, q);
+    openSheet('<h2 class="g-sheettitle">' + (q ? esc(q.name) : 'Exploring ' + esc(curForest().short)) + '</h2>' + gds +
+      (acts ? '<h3 class="g-h3">' + icon('star') + ' Missions</h3><ul class="g-missions">' + acts + '</ul>' : '') +
+      '<div class="g-row g-sheetbtns">' + (done ? btn('sun small', 'share', 'My quest card', 'data-brag="' + q.id + '"') : '') +
+      (q ? '' : btn('small', 'binoculars', 'Spot', 'data-go="spot"')) +
+      btn('light small', 'flag', 'Change plan', 'data-go="quests"') + btn('light small', 'cross', 'Stop', 'data-stopq') + '</div>');
+  }
+  function forestSheet() {   // the four forests: switch the map, say "we're here", get directions
+    var x = me(), cur = curForest();
+    openSheet('<h2 class="g-sheettitle">' + icon('tree') + ' Forests</h2><ul class="g-forestlist">' + FORESTS.map(function (f) {
+      var n = stopsIn(f.id).length, st = x.fvisit[f.id] || {};
+      return '<li><button type="button" class="g-forestrow' + (f.id === cur.id ? ' on' : '') + '" data-forest="' + f.id + '">' + icon('tree') +
+        '<span><strong>' + esc(f.name) + '</strong><small>' + (n ? n + ' Guardian' + (n > 1 ? 's' : '') + ' · ' : '') + 'Explore and spot' + (f.draft ? ' · place to confirm' : '') + '</small></span>' +
+        '<span class="g-seasons" aria-label="Seasons visited">' + SEASONS.map(function (se) { return '<i class="' + (st[se] ? 'on ' : '') + 's-' + se + '"></i>'; }).join('') + '</span></button></li>';
+    }).join('') + '</ul><div class="g-row g-sheetbtns">' +
+      (hereToday(x, cur.id) ? '<p class="g-note">' + icon('check') + ' Here today</p>' : btn('small', 'here', 'We\'re here today', 'data-checkin="' + cur.id + '"')) +
+      dirLink(forestGo(cur), 'Directions') + '</div>');
+  }
+  function checkIn(fid) {
+    var x = me(), got = 0;
+    if (logVisit(null, fid)) got += PTS.visit;
+    save(); if (got) plus(got);
+    toast(forestById(fid).short + ' ✓');
+  }
+  function farSheet() {   // not at any forest: the four forests, nearest first, with directions
+    var list = FORESTS.slice();
+    if (GPS.raw) list.sort(function (a, b) { return dist(GPS.raw, [(a.b[0] + a.b[2]) / 2, (a.b[1] + a.b[3]) / 2]) - dist(GPS.raw, [(b.b[0] + b.b[2]) / 2, (b.b[1] + b.b[3]) / 2]); });
+    openSheet('<div class="g-sheethead"><span class="g-sheeticon">' + icon('car') + '</span><h2>You\'re not at a forest yet</h2></div><ul class="g-forestlist">' + list.map(function (f) {
+      var g = forestGo(f), k = GPS.raw ? km(dist(GPS.raw, [(f.b[0] + f.b[2]) / 2, (f.b[1] + f.b[3]) / 2])) : '';
+      return '<li class="g-farrow"><span><strong>' + esc(f.short) + '</strong>' + (k ? '<small>' + k + '</small>' : '') + '</span>' +
+        '<a class="g-btn light small" href="https://www.google.com/maps/dir/?api=1&amp;destination=' + g.lat + ',' + g.lng + '" target="_blank" rel="noopener">' + icon('car') + '<span>Go</span></a></li>';
+    }).join('') + '</ul>');
+  }
+
+  // ------------------------------------------------------------------ where am I: the phone's location, only while the map is open; never stored or sent
+  var GPS = { watch: null, xy: null, acc: 0, follow: false, last: null, t: 0, far: false, near: null, unsaved: 0 };
+  function locBtn() {
+    var b = document.getElementById('g-locate');
+    if (b) b.className = 'g-mbtn' + (GPS.watch !== null ? ' on' : '') + (GPS.follow ? ' follow' : '');
+  }
+  function locate() {
+    if (GPS.watch !== null) { GPS.follow = true; locBtn(); if (GPS.xy) centreOn(GPS.xy, Math.max(MV.z, 1.2)); else if (GPS.far) farSheet(); return; }
+    if (!navigator.geolocation) { toast('This phone can\'t share where it is'); return; }
+    GPS.follow = true; locBtn();
+    GPS.watch = navigator.geolocation.watchPosition(onPos, function (err) {
+      if (err.code === 1) { stopGPS(); toast('Location is off for this page'); }        // the grown-up said no
+      else if (!GPS.xy && !GPS.warned) { GPS.warned = true; toast('Looking for you… go outside for a better signal'); }   // keep trying
+    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  }
+  function stopGPS() {
+    if (GPS.watch !== null && navigator.geolocation) navigator.geolocation.clearWatch(GPS.watch);
+    GPS.watch = null; GPS.xy = null; GPS.follow = false; GPS.last = null; GPS.near = null;
+    if (GPS.unsaved) { GPS.unsaved = 0; save(); }
+    if (MV) { drawPins(); drawTop(); locBtn(); document.getElementById('g-macc').setAttribute('r', 0); document.getElementById('g-near').hidden = true; }
+  }
+  function onPos(p) {
+    if (!MV) return;
+    var xy = toXY(p.coords.latitude, p.coords.longitude), acc = Math.min(p.coords.accuracy || 50, 500);
+    GPS.raw = xy;
+    var inF = forestAt(xy, 400), nearF = inF || forestAt(xy, 3000);
+    if (!nearF) {   // at home or in town: offer directions instead
+      GPS.xy = null; drawPins();
+      if (!GPS.far) { GPS.far = true; farSheet(); }
+      return;
+    }
+    if (nearF.id !== GPS.fid) { GPS.fid = nearF.id; if (nearF.id !== curForest().id) { goForest(nearF.id); toast(nearF.short); } }   // only when you arrive somewhere new, so a chosen forest stays put
+    if (inF && !hereToday(me(), inF.id)) checkIn(inF.id);   // arriving counts the visit by itself
+    var first = !GPS.xy;
+    GPS.far = false; GPS.xy = xy; GPS.acc = acc;
+    walked(xy, acc, p.timestamp || Date.now());
+    var dot = document.getElementById('g-medot');
+    dot.hidden = false; dot.setAttribute('data-x', xy[0]); dot.setAttribute('data-y', xy[1]);
+    var c = document.getElementById('g-macc'); c.setAttribute('cx', xy[0]); c.setAttribute('cy', xy[1]); c.setAttribute('r', acc);
+    if (GPS.follow) { if (first) centreOn(xy, Math.max(MV.z, 1.2)); else centreOn(xy); } else place();
+    nearCheck(); drawTop();
+  }
+  function walked(xy, acc, t) {   // metres walked today; car rides don't count (faster than a run)
+    if (acc > 25) return;
+    if (!GPS.last) { GPS.last = xy; GPS.t = t; return; }
+    var d = dist(xy, GPS.last), dt = Math.max(1, (t - GPS.t) / 1000);
+    if (d < 8) return;
+    if (d / dt < 3) {
+      var x = me(), k = today(); x.walk[k] = Math.round((x.walk[k] || 0) + d);
+      GPS.unsaved += d;
+      if (GPS.unsaved > 60) { GPS.unsaved = 0; save(); }
+    }
+    GPS.last = xy; GPS.t = t;
+  }
+  function nearCheck() {
+    var x = me(), best = null, bd = 1e9, el = document.getElementById('g-near');
+    STOPS.forEach(function (s) { if (foundNow(x, s.id)) return; var d = dist(GPS.xy, stopXY(s)); if (d < bd) { bd = d; best = s; } });   // any forest's signs
+    if (best && bd <= NEAR + Math.min(GPS.acc, 30)) {
+      if (GPS.near !== best.id) {
+        GPS.near = best.id; if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+        el.innerHTML = '<div class="g-neargd">' + guardianSVG(best.id, 'sil') + '</div><div class="g-neartext"><p><strong>A Guardian is near!</strong></p>' + btn('sun small', 'scan', 'Find the sign', 'data-go="scan"') + '</div>';
+        drawPins();
+      }
+      el.hidden = false;
+    } else if (GPS.near) { GPS.near = null; el.hidden = true; drawPins(); }
+  }
+
+  // ------------------------------------------------------------------ quests: pick a course, pick missions, walk it
+  function questCard(q, aq) {
+    var x = me(), done = questDone(x, q);
+    return '<li><button type="button" class="g-quest' + (aq && aq.id === q.id ? ' active' : '') + (done ? ' done' : '') + '" data-go="plan" data-arg="q:' + q.id + '">' + miniMap(q) +
+      '<span class="g-qinfo"><strong>' + esc(q.name) + '</strong>' +
+      '<span class="g-qstats">' + stat('walk', km(q.m)) + stat('clock', mins(q)) + '<span class="g-lvdots" aria-label="Level ' + q.level + ' of 3">' + [1, 2, 3].map(function (n) { return '<i class="' + (n <= q.level ? 'on' : '') + '"></i>'; }).join('') + '</span></span>' +
+      '<span class="g-qgd">' + q.stops.map(function (id) { return '<span class="' + (foundNow(x, id) ? 'on' : '') + '">' + guardianSVG(id, foundNow(x, id) ? '' : 'sil') + '</span>'; }).join('') + '</span></span>' +
+      (aq && aq.id === q.id ? '<i class="g-qbadge now">' + icon('flag') + '</i>' : done ? '<i class="g-qbadge">' + icon('check') + '</i>' : '') + '</button></li>';
+  }
+  VIEWS.quests = function () {   // plan a visit: which forest, then explore freely, visit one Guardian, or follow a course. All of it counts.
+    var x = me(), fo = curForest(), aq = activeQuest(), st = stopsIn(fo.id);
+    var qs = (DATA.quests || []).filter(function (q) { return (q.forest || 'rsbb') === fo.id; });
+    view.innerHTML = '<h2 class="g-title">' + icon('flag') + ' Plan a visit</h2>' +
+      '<div class="g-forests" role="group" aria-label="Forest">' + FORESTS.map(function (f) {
+        return '<button type="button" class="g-forestpick' + (f.id === fo.id ? ' on' : '') + '" data-pickforest="' + f.id + '" aria-pressed="' + (f.id === fo.id) + '">' + icon('tree') + '<span>' + esc(f.short) + '</span></button>';
+      }).join('') + '</div>' +
+      '<button type="button" class="g-play" data-go="plan" data-arg="x:' + fo.id + '">' + icon('binoculars') + '<span><strong>Explore and spot</strong><small>Wander anywhere, spot living things</small></span>' + icon('next') + '</button>' +
+      '<h3 class="g-h3 plain">' + icon('pin') + ' Visit one Guardian</h3>' +
+      (st.length ? '<div class="g-onegd">' + st.map(function (s) {
+        var r = questById('spot:' + s.id), f = foundNow(x, s.id);
+        return '<button type="button" data-go="plan" data-arg="s:' + s.id + '" aria-label="' + (f ? esc(s.name) : 'A hidden Guardian') + '">' + guardianSVG(s.id, f ? '' : 'sil') + (r ? '<small>' + km(r.m) + '</small>' : '') + '</button>';
+      }).join('') + '</div>' : '<p class="g-small">No Guardian signs here yet. Explore and spot still counts.</p>') +
+      '<h3 class="g-h3 plain">' + icon('route') + ' Follow a course</h3>' +
+      (qs.length ? '<ul class="g-quests">' + qs.map(function (q) { return questCard(q, aq); }).join('') + '</ul>' : '<p class="g-small">No courses here yet.</p>') +
+      (DATA.draft && qs.length ? '<p class="g-small g-center">Draft courses on OpenStreetMap trails. FSAA will name them and place the signs.</p>' : '');
+  };
+  function stat(ic, v) { return '<span class="g-stat">' + icon(ic) + '<b>' + v + '</b></span>'; }
+  function actById(id) { return (DATA.activities || []).filter(function (a) { return a.id === id; })[0] || null; }
+  var PLAN = null;
+  function planArg(arg) { arg = String(arg || ''); return arg.indexOf(':') === 1 ? { kind: arg[0], id: arg.slice(2) } : { kind: 'q', id: arg }; }
+  function forestMini(f) {   // the whole forest, for "explore" plans
+    var b = f.b, pad = 120, w = b[2] - b[0] + 2 * pad, h = Math.max(b[3] - b[1] + 2 * pad, w * .5), y0 = (b[1] + b[3]) / 2 - h / 2;
+    return '<svg class="g-mini big" viewBox="' + (b[0] - pad) + ' ' + y0 + ' ' + w + ' ' + h + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" preserveAspectRatio="xMidYMid meet">' +
+      '<rect x="' + (b[0] - pad) + '" y="' + y0 + '" width="' + w + '" height="' + h + '" fill="#efe7d2"/>' + layers(false) + '</svg>';
+  }
+  VIEWS.plan = function (arg) {
+    var a = planArg(arg), q = a.kind === 'q' ? questById(a.id) : a.kind === 's' ? questById('spot:' + a.id) : null;
+    if (a.kind !== 'x' && !q) return VIEWS.quests();
+    var x = me(), fo = q ? forestById(q.forest) : forestById(a.id), aq = activeQuest(), pl = planToday();
+    var mine = q ? !!(aq && aq.id === q.id) : !aq && !!pl;
+    PLAN = (pl ? pl.acts : x.lastActs || (DATA.activities || []).slice(0, 3).map(function (o) { return o.id; })).slice();
+    var go = q ? parking(q.start) : forestGo(fo);
+    view.innerHTML = '<div class="g-planmap">' + (q ? miniMap(q, 'big') : forestMini(fo)) + '</div>' +
+      '<h2 class="g-title">' + (q ? esc(q.name) : 'Explore and spot') + '</h2>' +
+      '<div class="g-qstats big">' + (q ? stat('walk', km(q.m)) + stat('clock', mins(q)) : stat('tree', esc(fo.short))) + '</div>' +
+      (q ? '<div class="g-qgd big">' + q.stops.map(function (id2) { return '<span class="' + (foundNow(x, id2) ? 'on' : '') + '">' + guardianSVG(id2, foundNow(x, id2) ? '' : 'sil') + '</span>'; }).join('') + '</div>' : '') +
+      '<h3 class="g-h3">' + icon('star') + ' Pick your missions <small>optional</small></h3><div class="g-acts">' + (DATA.activities || []).map(function (o) {
+        var on = PLAN.indexOf(o.id) >= 0;
+        return '<button type="button" class="g-act' + (on ? ' on' : '') + '" data-act="' + o.id + '" aria-pressed="' + on + '">' + icon(o.icon) + '<span>' + esc(o.label) + '</span><i>' + icon('check') + '</i></button>';
+      }).join('') + '</div>' +
+      '<div class="g-actions">' + btn('big', mine ? 'map' : q ? 'flag' : 'binoculars', mine ? 'Back to the map' : q ? 'Let\'s go' : 'Start exploring', 'data-startplan="' + a.kind + ':' + a.id + '"') +
+      dirLink(go, 'Directions to ' + (go.where || go.name) + ' in Google Maps') + '</div>';
+  };
+  function startPlan(arg) {
+    var a = planArg(arg), x = me(), aq = activeQuest(), pl = planToday();
+    x.plan = { d: today(), acts: (PLAN || []).slice(), done: pl ? pl.done : {} };
+    x.lastActs = (PLAN || []).slice();
+    var q = a.kind === 'x' ? null : questById(a.kind === 's' ? 'spot:' + a.id : a.id), isNew = q && !(aq && aq.id === q.id);
+    if (q) { if (isNew) x.quest = { id: q.id, d: today() }; x.forest = q.forest; }
+    else { delete x.quest; x.forest = a.id; }
+    save();
+    go('home');
+    if (MV.w) { drawTop(); fitStart(); }
+    toast(q ? (isNew ? 'Follow the orange trail!' : q.name) : 'Tap Spot when you see something alive!');
+  }
+  function questDone(x, q) { return !!(x.qdone && x.qdone[q.id + ':' + SEASON]); }
+  function actProgress(a) {   // [done, needed] for one mission, from what this explorer did today
+    var x = me(), d = today(), n = a.n || 1, have = 0;
+    var cardsToday = Object.keys(x.cards).filter(function (k) { return x.cards[k] === d; });
+    (x.spots[d] || []).forEach(function (id) { if (cardsToday.indexOf(String(id)) < 0) cardsToday.push(String(id)); });   // spotted today, new or not
+    if (a.auto === 'photo') have = x.snaps[d] || 0;
+    else if (a.auto === 'cards') have = cardsToday.length;
+    else if (a.auto === 'birds') have = cardsToday.filter(function (k) { var s = speciesById(k); return s && s.group === 'bird'; }).length;
+    else if (a.auto === 'quiz') have = x.qday[d] || 0;
+    else have = planToday() && x.plan.done[a.id] ? 1 : 0;
+    return [Math.min(have, n), n];
+  }
+  function checkMissions() {   // a mission just finished: points, once per mission per day
+    var x = me(), pl = planToday();
+    if (!pl) return;
+    pl.acts.forEach(function (aid) {
+      var a = actById(aid), k = today() + ':' + aid;
+      if (a && !x.adone[k] && actProgress(a)[0] >= (a.n || 1)) { x.adone[k] = 1; plus(PTS.act); toast('Mission done: ' + a.label); }
+    });
+  }
+
+  // ------------------------------------------------------------------ explore and spot: record living things seen today, in any forest, no course needed
+  var SPOT_GROUP = 'all';
+  function likely(s) { var m = new Date().getMonth(); return s.months[m] * 3 + s.months[(m + 11) % 12] + s.months[(m + 1) % 12]; }
+  VIEWS.spot = function (grp) {
+    SPOT_GROUP = grp || SPOT_GROUP;
+    var x = me(), got = x.spots[today()] || [], fid = forestHere();
+    var groups = ['all'].concat(Object.keys(GROUPS).filter(function (g) { return SPECIES.some(function (s) { return s.group === g; }); }));
+    var list = SPECIES.filter(function (s) { return SPOT_GROUP === 'all' || s.group === SPOT_GROUP; }).sort(function (a, b) { return likely(b) - likely(a); });
+    view.innerHTML = '<h2 class="g-title">' + icon('binoculars') + ' What did you spot?</h2>' +
+      '<div class="g-row g-groups">' + groups.map(function (g) {
+        return '<button type="button" class="g-gchip' + (g === SPOT_GROUP ? ' on' : '') + '" data-spotgroup="' + g + '" aria-label="' + (g === 'all' ? 'Everything' : GROUPS[g]) + '">' + (g === 'all' ? icon('star') : icon(g)) + '</button>';
+      }).join('') + '</div>' +
+      '<p class="g-spotcount">' + icon('eye') + ' <b>' + got.length + '</b> today' + (fid ? ' · ' + esc(forestById(fid).short) : '') + '</p>' +
+      '<ul class="g-spotgrid">' + list.map(function (s) {
+        var on = got.indexOf(s.id) >= 0;
+        return '<li><button type="button" class="g-spotsp' + (on ? ' on' : '') + '" data-spotsp="' + s.id + '"><img src="' + BASE + s.photo + '" alt="" loading="lazy"><span>' + esc(s.name) + '</span>' + (on ? '<i>' + icon('check') + '</i>' : '') + '</button></li>';
+      }).join('') + '</ul>';
+  };
+  VIEWS.spotted = function (id) {   // "did you really see it?" then the reward
+    var sp = speciesById(id);
+    if (!sp) return VIEWS.spot();
+    var already = (me().spots[today()] || []).indexOf(sp.id) >= 0;
+    view.innerHTML = '<section class="g-stage stamped" id="g-stage"><img class="g-spotimg" src="' + BASE + sp.photo + '" alt="' + esc(sp.name) + '"></section>' +
+      '<p class="g-fc-group g-center">' + icon(sp.group) + ' ' + GROUPS[sp.group] + '</p><h2 class="g-title">' + esc(sp.name) + '</h2>' +
+      '<div class="g-actions">' + (already ? '<p class="g-note">' + icon('check') + ' Spotted today</p>' : btn('sun big', 'check', 'I saw it!', 'data-saw="' + sp.id + '"')) +
+      btn('light', 'card', 'Read my card', 'data-card="' + sp.id + '"') + btn('light', 'binoculars', 'Spot something else', 'data-go="spot"') + '</div>' + credit(sp);
+  };
+  function sawIt(id) {
+    var x = me(), d = today(), l = x.spots[d] = x.spots[d] || [], got = 0, fid = forestHere();
+    id = Number(id);
+    if (l.indexOf(id) < 0) { l.push(id); got += PTS.spot; }
+    if (!x.cards[id]) { x.cards[id] = d; got += PTS.card; }
+    if (fid && logVisit(null, fid)) got += PTS.visit;
+    save(); plus(got);
+    history.replaceState({ v: 'spotted', a: id }, '', HOME);
+    VIEWS.spotted(id);
+    leaves(document.getElementById('g-stage'));
+  }
+
+  // ------------------------------------------------------------------ me: level, points, walks, quests, badges, and a brag card to share
+  function totalWalk(x) { return Object.keys(x.walk).reduce(function (a, k) { return a + x.walk[k]; }, 0); }
+  function badges(x) {
+    var km1 = totalWalk(x) / 1000, nq = Object.keys(x.qdone), right = Object.keys(x.quiz).filter(function (k) { return x.quiz[k]; }).length, nc = Object.keys(x.cards).length;
+    var list = [['diary', 'First visit', x.visits.length >= 1]];
+    FORESTS.forEach(function (f) { list.push(['tree', f.short, !!x.fvisit[f.id]]); });
+    list.push(['tree', 'All ' + FORESTS.length + ' forests', FORESTS.every(function (f) { return x.fvisit[f.id]; })], ['binoculars', '25 spotted', totalSpots(x) >= 25]);
+    (DATA.quests || []).forEach(function (q) { list.push(['flag', q.name, nq.some(function (k) { return k.split(':')[0] === q.id; })]); });
+    SEASONS.forEach(function (se) { list.push([se, SEASON_NAME[se] + ' stamp', STOPS.some(function (s) { return stampsOf(x, s.id)[se]; })]); });
+    list.push(['walk', '1 km', km1 >= 1], ['walk', '5 km', km1 >= 5], ['walk', '10 km', km1 >= 10],
+      ['cards', '10 cards', nc >= 10], ['cards', 'All cards', nc >= SPECIES.length], ['quiz', '10 right', right >= 10]);
+    return list;
+  }
+  VIEWS.me = function () {
+    var x = me(), p = points(x), lv = level(p), n = foundCount();
     var pets = store.explorers.map(function (e, i) {
       return '<button type="button" class="g-petbtn' + (i === store.cur ? ' on' : '') + '" data-pet="' + i + '" aria-label="Explorer ' + (i + 1) + '">' + petBadge(e) + '</button>';
     }).join('') + (store.explorers.length < MAX_EXPLORERS ? '<button type="button" class="g-petbtn add" data-go="addpet" aria-label="Add an explorer">' + icon('plus') + '</button>' : '');
-    return '<section class="g-me"><div class="g-pets">' + pets + '</div>' +
-      '<div class="g-score"><span class="g-pts">' + icon('star') + '<b>' + p + '</b></span>' +
-      '<span class="g-level" role="img" aria-label="Level: ' + lv.name + (lv.next !== null ? ', ' + (lv.next - p) + ' points to the next level' : '') + '">' +
-      '<span class="g-lv now">' + icon('lv' + lv.n) + '</span><span class="g-bar"><i style="width:' + lv.pct + '%"></i></span>' +
-      (lv.next !== null ? '<span class="g-lv next">' + icon('lv' + (lv.n + 1)) + '</span>' : '') + '</span></div></section>';
-  }
-
-  VIEWS.home = function () {
-    var x = me(), n = foundCount(), next = nextStop();
     var slots = STOPS.map(function (s) {
       var st = stampsOf(x, s.id), f = !!st[SEASON];
       var marks = SEASONS.map(function (se) { return '<i class="' + (st[se] ? 'on ' : '') + 's-' + se + '" title="' + SEASON_NAME[se] + '"></i>'; }).join('');
-      return '<li class="g-slot' + (f ? ' found' : '') + '">' + guardianSVG(s.id) +
-        '<span class="g-slot-name">' + (f ? esc(s.name) : '?') + '</span><span class="g-seasons" aria-label="Seasons found">' + marks + '</span>' +
-        (f ? '<span class="g-tick">' + icon('check') + '</span>' : '') + '</li>';
+      return '<li class="g-slot' + (f ? ' found' : '') + '">' + guardianSVG(s.id) + '<span class="g-slot-name">' + (f ? esc(s.name) : '?') + '</span>' +
+        '<span class="g-seasons" aria-label="Seasons found">' + marks + '</span>' + (f ? '<span class="g-tick">' + icon('check') + '</span>' : '') + '</li>';
     }).join('');
-    var dots = STOPS.map(function (s) { return '<i class="' + (foundNow(x, s.id) ? 'on' : '') + '"></i>'; }).join('');
-    var clue;
-    if (!next) clue = '<div class="g-card g-done">' + icon('star') + '<p><strong>You found every ' + SEASON_NAME[SEASON].toLowerCase() + ' Guardian!</strong> Come back next season: they will look different.</p>' +
-      btn('sun big', 'print', 'My certificate', 'data-go="certificate"') + '</div>';
-    else if (n === 0) clue = '<div class="g-card g-clue"><p class="g-eyebrow">Start here</p><p>' + esc(next.where) + '</p></div>';
-    else {
-      var prev = STOPS[STOPS.indexOf(next) - 1];
-      clue = '<div class="g-card g-clue"><p class="g-eyebrow">Next clue</p><p>' + esc((prev && prev.clue) || next.where) + '</p></div>';
-    }
-    var spot = spotOfMonth(), unseen = SPECIES.filter(function (s) { return !x.cards[s.id]; }).length;
-    var demo = DATA.draft ? '<details class="g-demo"><summary>Demo: pretend I\'m at a sign</summary><div class="g-row">' +
-      STOPS.map(function (s) { return '<button type="button" class="g-chip" data-stop="' + s.id + '">' + esc(s.name) + ' (' + s.code + ')</button>'; }).join('') +
-      '</div><p class="g-small">On the trail, each sign has a QR code and a short code. Add <code>?season=summer</code> to the address to see another season.</p></details>' : '';
-    view.innerHTML = explorerBar() +
-      '<section class="g-passport"><h2>' + icon(SEASON) + ' ' + SEASON_NAME[SEASON] + ' passport</h2><div class="g-dots" aria-label="' + n + ' of ' + STOPS.length + ' found">' + dots + '</div>' +
-      '<ul class="g-slots">' + slots + '</ul></section>' + clue +
-      '<div class="g-actions">' + (next ? btn('big', 'scan', 'Scan a sign', 'data-go="scan"') : '') +
-      btn('light', 'keys', 'Type the sign code', 'data-go="type"') + '</div>' +
-      '<div class="g-tiles">' + tile('cards', 'Nature cards', 'data-go="cards"', unseen || '') + (me().qnow && Date.now() - (me().qnow.t || 0) < QUIZ_KEEP ? tile('quiz', 'Finish my quiz', 'data-go="quizback"', (me().qnow.i + 1) + '/' + me().qnow.qs.length) : tile('quiz', 'Quiz', 'data-go="quiz"')) +
-      tile('diary', 'My visits', 'data-go="diary"', x.visits.length || '') + tile('camera', 'Memory Book', 'data-go="memory"') + '</div>' +
-      (spot ? '<button type="button" class="g-spot" data-card="' + spot.id + '"><img src="' + BASE + spot.photo + '" alt="" loading="lazy">' +
-        '<span><span class="g-eyebrow">Spot of the month</span><strong>' + esc(spot.name) + '</strong><span class="g-small">' + icon(spot.group) + ' ' + GROUPS[spot.group] + '</span></span></button>' : '') +
-      '<aside class="g-sarcan">' + icon('bottle') + '<p>Donate your recycling: SARCAN Drop &amp; Go code <strong>' + esc(DATA.sarcan) + '</strong></p>' +
-      btn('light small', 'copy', 'Copy', 'data-copy="' + esc(DATA.sarcan) + '"') + '</aside>' +
-      (canInstall() ? '<div class="g-card g-install">' + icon('phone') + '<p><strong>Add Forest Guardians to your phone.</strong> It works on the trail with no signal, and your passport is kept safe.</p>' +
-        btn('small', 'phone', 'Add', 'data-install') + '</div>' : '') +
-      '<div class="g-actions">' + btn('light small', 'lock', 'Grown-ups', 'data-go="grownups"') + '</div>' + demo;
+    var bs = badges(x), got = bs.filter(function (b) { return b[2]; }).length;
+    view.innerHTML = '<div class="g-pets g-center">' + pets + '</div>' +
+      '<section class="g-mehero"><div class="g-lvring" style="--pct:' + lv.pct + '">' + icon('lv' + lv.n) + '</div>' +
+      '<div><p class="g-lvname">' + lv.name + '</p><p class="g-bigpts">' + icon('star') + '<b>' + p + '</b></p>' +
+      '<p class="g-small">' + (lv.next !== null ? (lv.next - p) + ' more points to ' + LEVELS[lv.n + 1][1] : 'Top level!') + '</p></div></section>' +
+      '<div class="g-tiles4">' + stat('walk', km(totalWalk(x))) + stat('tree', Object.keys(x.fvisit).length + '/' + FORESTS.length) + stat('binoculars', totalSpots(x)) + stat('flag', Object.keys(x.qdone).length) + '</div>' +
+      '<div class="g-actions">' + btn('sun big', 'share', 'Share my score', 'data-brag="me"') + '</div>' +
+      '<section class="g-passport"><h2>' + icon(SEASON) + ' ' + SEASON_NAME[SEASON] + ' Guardians <small>' + n + '/' + STOPS.length + '</small></h2><ul class="g-slots">' + slots + '</ul>' +
+      (n === STOPS.length ? btn('light small', 'print', 'My certificate', 'data-go="certificate"') : '') + '</section>' +
+      '<h3 class="g-h3">' + icon('trophy') + ' Badges <small>' + got + '/' + bs.length + '</small></h3><ul class="g-badges">' + bs.map(function (b) {
+        return '<li class="' + (b[2] ? 'on' : '') + '"><span>' + icon(b[0]) + '</span><b>' + esc(b[1]) + '</b></li>';
+      }).join('') + '</ul>' +
+      '<div class="g-tiles">' + tile('camera', 'Memory Book', 'data-go="memory"') + tile('diary', 'My visits', 'data-go="diary"', x.visits.length || '') + '</div>' +
+      '<aside class="g-sarcan">' + icon('bottle') + '<p>SARCAN Drop &amp; Go code <strong>' + esc(DATA.sarcan) + '</strong></p>' + btn('light small', 'copy', 'Copy', 'data-copy="' + esc(DATA.sarcan) + '"') + '</aside>' +
+      (canInstall() ? '<div class="g-card g-install">' + icon('phone') + '<p><strong>Add Forest Guardians to your phone.</strong> It works on the trail with no signal.</p>' + btn('small', 'phone', 'Add', 'data-install') + '</div>' : '') +
+      '<div class="g-actions">' + btn('light small', 'lock', 'Grown-ups', 'data-go="grownups"') + '</div>';
     hopOnTap(view);
   };
+
+  // share cards, drawn on the phone: the score card and a quest card. Nothing is uploaded; the phone's share menu does the posting.
+  function svgImage(svg, w, h) {
+    return new Promise(function (res) {
+      var img = new Image();
+      img.onload = function () { res(img); };
+      img.onerror = function () { res(null); };
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace(/ class="[^"]*"/g, '').replace('<svg ', '<svg width="' + w + '" height="' + h + '" '));
+    });
+  }
+  function iconSVG(n, colour) { return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + colour + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (ICON[n] || '') + '</svg>'; }
+  function bragCard(kind) {
+    var x = me(), p = points(x), lv = level(p), q = questById(kind), pet = PETS[x.pet] || PETS[0];
+    var W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+    var g = c.getContext('2d'), found = STOPS.filter(function (s) { return foundNow(x, s.id); });
+    var art = [svgImage(iconSVG(pet.i, '#fff'), 120, 120), svgImage(iconSVG('lv' + lv.n, '#f2c14e'), 150, 150), q ? svgImage(miniMap(q), 920, 520) : Promise.resolve(null)]
+      .concat((q ? q.stops.map(stopById) : found).map(function (s) { return svgImage(guardianSVG(s.id), 200, 220); }));
+    return Promise.all(art).then(function (im) {
+      var bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#2f6b4a'); bg.addColorStop(1, '#16301f');
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      g.fillStyle = 'rgba(255,255,255,.06)'; for (var i = 0; i < 9; i++) { g.beginPath(); g.arc(120 * i + 40, 1270 - (i % 3) * 30, 140, 0, 7); g.fill(); }
+      g.textAlign = 'center'; g.fillStyle = '#f2c14e'; g.font = '700 46px system-ui, sans-serif'; g.fillText('FOREST GUARDIANS', W / 2, 110);
+      g.fillStyle = pet.c; g.beginPath(); g.arc(W / 2 - 300, 260, 95, 0, 7); g.fill();
+      if (im[0]) g.drawImage(im[0], W / 2 - 360, 200, 120, 120);
+      if (q) {
+        g.fillStyle = '#fff'; g.font = '800 76px system-ui, sans-serif'; g.fillText(q.name, W / 2 + 80, 250);
+        g.font = '600 44px system-ui, sans-serif'; g.fillStyle = '#cfe3d0'; g.fillText('Quest complete! · ' + km(q.m), W / 2 + 80, 320);
+        g.save(); roundRect(g, 80, 400, 920, 520, 40); g.clip(); if (im[2]) g.drawImage(im[2], 80, 400, 920, 520); g.restore();
+      } else {
+        if (im[1]) g.drawImage(im[1], W / 2 - 40, 170, 150, 150);
+        g.fillStyle = '#fff'; g.font = '800 84px system-ui, sans-serif'; g.textAlign = 'left'; g.fillText(lv.name, W / 2 + 130, 270); g.textAlign = 'center';
+        g.font = '900 210px system-ui, sans-serif'; g.fillStyle = '#f2c14e'; g.fillText(String(p), W / 2, 560);
+        g.font = '600 50px system-ui, sans-serif'; g.fillStyle = '#cfe3d0'; g.fillText('points', W / 2, 630);
+        var st = [[found.length + '/' + STOPS.length, 'Guardians'], [km(totalWalk(x)), 'walked'], [Object.keys(x.fvisit).length + '/' + FORESTS.length, 'forests'], [String(totalSpots(x)), 'spotted']];
+        st.forEach(function (s, k) {
+          var cx = 150 + k * 260; g.fillStyle = 'rgba(255,255,255,.1)'; roundRect(g, cx - 115, 700, 230, 190, 30); g.fill();
+          g.fillStyle = '#fff'; g.font = '800 64px system-ui, sans-serif'; g.fillText(s[0], cx, 800); g.font = '500 36px system-ui, sans-serif'; g.fillStyle = '#cfe3d0'; g.fillText(s[1], cx, 855);
+        });
+      }
+      var gs = im.slice(3), gw = Math.min(190, 900 / Math.max(1, gs.length));
+      gs.forEach(function (img, k) { if (img) g.drawImage(img, W / 2 - gs.length * gw / 2 + k * gw, 950, gw, gw * 1.1); });
+      g.fillStyle = '#fff'; g.font = '600 40px system-ui, sans-serif';
+      g.fillText('@' + DATA.instagram + (DATA.hashtag ? '  #' + DATA.hashtag : ''), W / 2, 1270);
+      return new Promise(function (res) { c.toBlob(res, 'image/png'); });
+    });
+  }
+  function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  function shareBrag(kind) {
+    var q = questById(kind), x = me(), lv = level(points(x));
+    var text = (q ? 'We finished the ' + q.name + ' (' + km(q.m) + ')! ' : 'Forest Guardians level: ' + lv.name + ', ' + points(x) + ' points! ') + caption();
+    bragCard(kind).then(function (blob) {
+      var file = new File([blob], 'forest-guardians.png', { type: 'image/png' });
+      var copied = navigator.clipboard ? navigator.clipboard.writeText(text).catch(function () {}) : Promise.resolve();
+      copied.then(function () {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], text: text }).catch(function () {});
+        else { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'forest-guardians.png'; document.body.appendChild(a); a.click(); a.remove(); }
+        toast('Caption copied: paste it into your post');
+      });
+    });
+  }
+
   function canInstall() { return !STANDALONE && !!window.FSAAInstall && (window.FSAAPhone || PHONE); }
 
   VIEWS.addpet = function () {
@@ -434,7 +1059,7 @@
     if (!s) return VIEWS.home();
     var already = foundNow(me(), s.id);
     var installFirst = canInstall() && foundCount() === 0;
-    view.innerHTML = explorerBar() +
+    view.innerHTML =
       '<section class="g-stage" id="g-stage"><div class="g-snow" aria-hidden="true"></div>' + guardianSVG(s.id, 'g-pop') + '</section>' +
       '<h2 class="g-title">' + esc(s.name) + '</h2>' +
       (already ? '<p class="g-note">' + icon('check') + ' Already in your ' + SEASON_NAME[SEASON].toLowerCase() + ' passport</p>' : '') +
@@ -483,23 +1108,31 @@
     if (first) { x.found[s.id] = x.found[s.id] || {}; x.found[s.id][SEASON] = today(); got += PTS.stamp; }
     x.plays[s.id] = (x.plays[s.id] || 0) + 1;
     if (logVisit(s.id)) got += PTS.visit;
+    var q = activeQuest(), qdone = null, back = null;
+    if (q && q.stops.indexOf(s.id) >= 0 && !questDone(x, q) && q.stops.every(function (id) { return foundNow(x, id); })) {
+      if (q.spot) { delete x.quest; back = parking(q.start); }   // a trip to one Guardian is done when it is found
+      else { x.qdone[q.id + ':' + SEASON] = today(); got += PTS.quest; qdone = q.id; }
+    }
     save();
     if (first && navigator.storage && navigator.storage.persist) navigator.storage.persist();
-    history.replaceState({ v: 'stamped', a: s.id }, '', HOME);
-    VIEWS.stamped(s.id);
+    history.replaceState({ v: 'stamped', a: s.id + (qdone ? '|' + qdone : '') }, '', HOME);
+    VIEWS.stamped(s.id + (qdone ? '|' + qdone : ''));
     plus(got);
+    if (back) toast('Now head back to ' + back.name);
   }
 
-  VIEWS.stamped = function (id) {
-    var s = stopById(id), next = nextStop();
+  VIEWS.stamped = function (arg) {
+    var parts = String(arg).split('|'), s = stopById(parts[0]), q = questById(parts[1]);
+    if (!s) return VIEWS.home();
     view.innerHTML =
       '<section class="g-stage stamped" id="g-stage"><div class="g-stamp">' + guardianSVG(s.id) + '<span>' + SEASON_NAME[SEASON] + ' stamp!</span></div></section>' +
-      '<h2 class="g-title">' + esc(s.name) + ' joined your passport</h2>' +
-      '<div class="g-actions">' +
-      btn('', 'card', 'My nature card + quiz', 'data-card="' + s.taxon + '"') +
-      btn('light', 'selfie', 'Photo with me', 'data-cam="selfie" data-arg="' + s.id + '"') +
-      btn('big', 'next', next ? 'Next clue' : 'My passport', 'data-go="home"') + '</div>';
-    leaves(document.getElementById('g-stage'));
+      (q ? '<div class="g-qwin">' + icon('trophy') + '<strong>' + esc(q.name) + '</strong><span>Quest complete!</span></div>'
+        : '<h2 class="g-title">' + esc(s.name) + ' joined your passport</h2>') +
+      '<div class="g-actions">' + (q ? btn('sun big', 'share', 'Share my quest card', 'data-brag="' + q.id + '"') : '') +
+      btn('', 'selfie', 'Photo with me', 'data-cam="selfie" data-arg="' + s.id + '"') +
+      btn('light', 'card', 'My nature card', 'data-card="' + s.taxon + '"') +
+      btn(q ? 'light' : 'big', 'map', 'Back to the map', 'data-go="home"') + '</div>';
+    leaves(document.getElementById('g-stage'), q ? 40 : 18);
     hopOnTap(view);
   };
 
@@ -567,17 +1200,19 @@
       (sp.fun[0] ? '<p class="g-bubble">' + esc(sp.fun[0]) + '</p>' : '<p class="g-bubble">' + esc(sp.intro) + '</p>') + '</div></article>';
   }
   VIEWS.cards = function () {
-    var x = me(), d = deck(), got = Object.keys(x.cards).length;
+    var x = me(), d = deck(), got = Object.keys(x.cards).length, spot = spotOfMonth();
     var top = d[0];
     view.innerHTML = '<h2 class="g-title">' + icon('cards') + ' Nature cards</h2>' +
-      '<p class="g-center g-small">Living things people spot most in the afforestation areas (from iNaturalist). Swipe right if you have seen one, left if not yet. Tap a card to read it.</p>' +
       '<div class="g-progress"><span class="g-bar"><i style="width:' + Math.round(100 * got / SPECIES.length) + '%"></i></span><b>' + got + ' / ' + SPECIES.length + '</b></div>' +
       (top ? '<div class="g-deck">' + (d[1] ? '<div class="g-fc-under">' + cardFace(d[1], true) + '</div>' : '') + cardFace(top) + '</div>' +
         '<div class="g-swipe-btns"><button type="button" class="g-round no" data-swipe="no" aria-label="Not yet">' + icon('cross') + '</button>' +
         '<button type="button" class="g-round info" data-card="' + top.id + '" aria-label="Read the card">' + icon('card') + '</button>' +
         '<button type="button" class="g-round yes" data-swipe="yes" aria-label="Seen it">' + icon('check') + '</button></div>'
         : '<div class="g-card g-done">' + icon('star') + '<p><strong>You have seen every card!</strong></p></div>') +
-      '<div class="g-actions">' + btn('light', 'book', 'My card collection', 'data-go="collection"') + btn('light', 'back', 'My passport', 'data-go="home"') + '</div>';
+      '<div class="g-tiles">' + tile('book', 'My collection', 'data-go="collection"', got || '') +
+      (x.qnow && Date.now() - (x.qnow.t || 0) < QUIZ_KEEP ? tile('quiz', 'Finish my quiz', 'data-go="quizback"', (x.qnow.i + 1) + '/' + x.qnow.qs.length) : tile('quiz', 'Quiz', 'data-go="quiz"')) + '</div>' +
+      (spot ? '<button type="button" class="g-spot" data-card="' + spot.id + '"><img src="' + BASE + spot.photo + '" alt="" loading="lazy">' +
+        '<span><span class="g-eyebrow">Spot of the month</span><strong>' + esc(spot.name) + '</strong></span></button>' : '');
     var c = document.getElementById('g-fc');
     if (c) dragCard(c);
   };
@@ -721,7 +1356,7 @@
     var q = QUIZ.qs[QUIZ.i];
     if (!q) return VIEWS.quizend();
     if (!QUIZ.open) { QUIZ.open = true; keepQuiz(); }
-    view.innerHTML = '<div class="g-progress"><button type="button" class="g-x" data-go="home" aria-label="Back to my passport">' + icon('close') + '</button><span class="g-bar"><i style="width:' + Math.round(100 * QUIZ.i / QUIZ.qs.length) + '%"></i></span><b>' + (QUIZ.i + 1) + ' / ' + QUIZ.qs.length + '</b></div>' +
+    view.innerHTML = '<div class="g-progress"><button type="button" class="g-x" data-go="home" aria-label="Close the quiz">' + icon('close') + '</button><span class="g-bar"><i style="width:' + Math.round(100 * QUIZ.i / QUIZ.qs.length) + '%"></i></span><b>' + (QUIZ.i + 1) + ' / ' + QUIZ.qs.length + '</b></div>' +
       '<p class="g-ask">' + esc(q.ask) + '</p><div class="g-choices ' + q.kind + (q.hide ? ' hide' : '') + '">' + q.choices.map(function (c, i) {
         return '<button type="button" class="g-choice" data-ans="' + i + '"' + (q.hide ? ' aria-label="Photo ' + (i + 1) + '"' : '') + '>' +
           (c.img ? '<img src="' + BASE + c.img + '" alt="">' : icon(c.icon)) + '<span class="g-cl">' + esc(c.label) + '</span></button>';
@@ -741,6 +1376,7 @@
       if (c.ok) {
         QUIZ.right++;
         if (!x.quiz[q.key]) { x.quiz[q.key] = true; plus(PTS.quiz); }
+        x.qday[today()] = (x.qday[today()] || 0) + 1;
       }
       keepQuiz();
     }
@@ -764,7 +1400,7 @@
       '<h2 class="g-title">' + QUIZ.right + ' out of ' + QUIZ.qs.length + '</h2>' +
       '<ul class="g-met">' + met.map(function (id) { var sp = speciesById(id); return sp ? '<li><button type="button" data-card="' + id + '" aria-label="' + esc(sp.name) + '"><img src="' + BASE + sp.photo + '" alt=""><span>' + esc(sp.name) + '</span></button></li>' : ''; }).join('') + '</ul>' +
       '<div class="g-actions">' + (back.indexOf('card:') === 0 ? btn('light', 'card', 'Back to the card', 'data-card="' + back.slice(5) + '"') : '') +
-      btn('', 'quiz', 'Another quiz', 'data-go="quiz"') + btn('big', 'back', 'My passport', 'data-go="home"') + '</div>';
+      btn('', 'quiz', 'Another quiz', 'data-go="quiz"') + btn('big', 'map', 'Back to the map', 'data-go="home"') + '</div>';
     if (QUIZ.right === QUIZ.qs.length) leaves(document.getElementById('g-stage'));
   };
 
@@ -802,7 +1438,7 @@
         return '<li><button type="button" class="' + (sel && sel.d === v.d ? 'on' : '') + '" data-visit="' + v.d + '"><span class="g-vdate"><b>' + niceDate(v.d) + '</b><span>' + v.t + '</span></span>' +
           '<span class="g-vgd">' + v.stops.map(function (id) { return guardianSVG(id); }).join('') + (v.stops.length ? '' : '<span class="g-small">Visited</span>') + '</span></button></li>';
       }).join('') + '</ul>' : '<p class="g-center">No visits yet. Scan your first sign on the trail!</p>') +
-      '<div class="g-actions">' + btn('light', 'back', 'My passport', 'data-go="home"') + '</div>';
+      '<div class="g-actions">' + btn('light', 'map', 'Back to the map', 'data-go="home"') + '</div>';
   };
 
   // ------------------------------------------------------------------ memory book (photos stay on the phone; share goes through the phone's own share menu)
@@ -820,7 +1456,7 @@
               btn('light small', 'trash', 'Delete', 'data-del="' + p.id + '"') + '</div></li>';
           }).join('') + '</ul>'
           : '<p>No photos yet. After you find a Guardian, tap <strong>Photo with me</strong>.</p>') +
-        '<div class="g-actions">' + btn('light', 'back', 'My passport', 'data-go="home"') + '</div>';
+        '<div class="g-actions">' + btn('light', 'map', 'Back to the map', 'data-go="home"') + '</div>';
       function photo(b, attr) { return ps.filter(function (x) { return String(x.id) === b.getAttribute(attr); })[0]; }
       view.querySelectorAll('[data-share]').forEach(function (b) { b.addEventListener('click', function () { sharePhoto(photo(b, 'data-share').blob); }); });
       view.querySelectorAll('[data-save]').forEach(function (b) { b.addEventListener('click', function () { savePhoto(photo(b, 'data-save').blob, 'forest-guardians-' + b.getAttribute('data-save') + '.jpg'); }); });
@@ -849,14 +1485,14 @@
       '<p><input class="g-name" aria-label="First name (optional, not saved)" placeholder="Type a first name"></p>' +
       '<p>found every Guardian on the trail</p><div class="g-cert-row">' + STOPS.map(function (s) { return guardianSVG(s.id); }).join('') + '</div>' +
       '<p class="g-small">' + d + ' · ' + points(me()) + ' points</p></div>' +
-      '<div class="g-actions">' + btn('big', 'print', 'Print', 'data-print') + btn('light', 'back', 'My passport', 'data-go="home"') + '</div>';
+      '<div class="g-actions">' + btn('big', 'print', 'Print', 'data-print') + btn('light', 'map', 'Back to the map', 'data-go="home"') + '</div>';
   };
 
   // ------------------------------------------------------------------ grown-ups' corner, behind a press-and-hold lock
   VIEWS.grownups = function () {
     view.innerHTML = '<h2 class="g-title">' + icon('lock') + ' Grown-ups</h2><p class="g-center">Press and hold the button for 3 seconds.</p>' +
       '<div class="g-timer"><button type="button" class="g-ring g-hold" id="g-hold">' + icon('lock') + '</button></div>' +
-      '<div class="g-actions">' + btn('light', 'back', 'Back', 'data-go="home"') + '</div>';
+      '<div class="g-actions">' + btn('light', 'back', 'Back', 'data-go="me"') + '</div>';
     var b = document.getElementById('g-hold'), t = null;
     function start(e) { e.preventDefault(); b.classList.add('run'); b.style.setProperty('--secs', '3s'); t = setTimeout(function () { go('adults', null, false); }, 3000); }
     function stop() { clearTimeout(t); b.classList.remove('run'); }
@@ -883,10 +1519,11 @@
       btn('light', 'next', 'Get the latest version', 'data-refresh') +
       btn('light', 'back', 'Start ' + (store.explorers.length > 1 ? 'this explorer' : 'the game') + ' over', 'data-resetme') +
       btn('light danger', 'trash', 'Erase everything on this phone', 'data-eraseall') + '</div>' +
-      '<h3>About this game</h3><p class="g-small">Everything stays on this phone: no accounts, no names, no location tracking, no ads or trackers. ' +
+      '<h3>About this game</h3><p class="g-small">Everything stays on this phone: no accounts, no names, no ads or trackers. Location is used only while the map is open, to show the dot and count the distance walked; it is never saved or sent. ' +
+      'Map: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> (' + esc(MAPD.fetched) + '). ' +
       'Species facts, photos and sighting counts come from <a href="https://www.inaturalist.org/places/148938" target="_blank" rel="noopener">iNaturalist</a> ' +
       '(fetched ' + esc(DATA.fetched) + '); the text is from Wikipedia (CC BY-SA) as shown on iNaturalist; each photo\'s credit is on its card. Species at risk are left out.</p>' +
-      '<div class="g-actions">' + btn('light', 'back', 'My passport', 'data-go="home"') + '</div>';
+      '<div class="g-actions">' + btn('light', 'map', 'Back to the map', 'data-go="home"') + '</div>';
   };
 
   // ------------------------------------------------------------------ camera: Guardian over the live camera, selfie, QR scan
@@ -969,7 +1606,8 @@
       x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(0, c.height - c.width * .06, x.measureText(tag).width + c.width * .04, c.width * .06);
       x.fillStyle = '#fff'; x.fillText(tag, c.width * .02, c.height - c.width * .018);
       c.toBlob(function (blob) {
-        var p = { id: Date.now(), stop: id, blob: blob };
+        var p = { id: Date.now(), stop: id, blob: blob }, me1 = me(), d1 = today();
+        me1.snaps[d1] = (me1.snaps[d1] || 0) + 1; save();
         addPhoto(p).then(function () {
           var fl = document.createElement('div'); fl.className = 'g-flash'; document.getElementById('g-cam').appendChild(fl);
           toast('Saved in your Memory Book');
@@ -997,17 +1635,39 @@
     if (!b || !app.contains(b) && !b.closest('#g-cam')) return;
     var a = function (n) { return b.getAttribute(n); };
     if (b.hasAttribute('data-done')) { if (CURRENT) { var s = CURRENT; CURRENT = null; stamp(s); } }
+    else if (b.hasAttribute('data-pin')) pinSheet(a('data-pin'));
+    else if (b.hasAttribute('data-park')) parkSheet(a('data-park'));
+    else if (b.hasAttribute('data-qsheet')) questSheet();
+    else if (b.hasAttribute('data-sheetclose')) closeSheet();
+    else if (b.hasAttribute('data-locate')) locate();
+    else if (b.hasAttribute('data-fit')) { GPS.follow = false; locBtn(); flyTo(frame(startBox(), 24)); }
+    else if (b.hasAttribute('data-act')) {
+      var id0 = a('data-act'), on = PLAN.indexOf(id0) < 0;
+      if (on) PLAN.push(id0); else PLAN.splice(PLAN.indexOf(id0), 1);
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    }
+    else if (b.hasAttribute('data-startplan')) startPlan(a('data-startplan'));
+    else if (b.hasAttribute('data-forests')) forestSheet();
+    else if (b.hasAttribute('data-forest')) { closeSheet(); goForest(a('data-forest'), true); }
+    else if (b.hasAttribute('data-pickforest')) { me().forest = a('data-pickforest'); save(); VIEWS.quests(); }
+    else if (b.hasAttribute('data-checkin')) { checkIn(a('data-checkin')); forestSheet(); }
+    else if (b.hasAttribute('data-spotgroup')) VIEWS.spot(a('data-spotgroup'));
+    else if (b.hasAttribute('data-spotsp')) go('spotted', a('data-spotsp'));
+    else if (b.hasAttribute('data-saw')) sawIt(a('data-saw'));
+    else if (b.hasAttribute('data-stopq')) { if (confirm('Stop for today? Your stamps and points stay.')) { var xs = me(); delete xs.quest; delete xs.plan; save(); closeSheet(); go('home'); } }
+    else if (b.hasAttribute('data-mdone')) { var pq = planToday(); if (pq) { pq.done[a('data-mdone')] = true; save(); questSheet(); drawTop(); } }
+    else if (b.hasAttribute('data-brag')) shareBrag(a('data-brag'));
     else if (b.hasAttribute('data-go')) go(a('data-go'), a('data-arg'));
     else if (b.hasAttribute('data-stop')) arrive(a('data-stop'));
     else if (b.hasAttribute('data-cam')) openCamera(a('data-cam'), a('data-arg'));
     else if (b.hasAttribute('data-card')) go('card', a('data-card'));
     else if (b.hasAttribute('data-quiz')) { history.pushState({ v: 'card', a: a('data-quiz') }, '', HOME); VIEWS.popquiz(a('data-quiz')); }
     else if (b.hasAttribute('data-ans')) answer(Number(a('data-ans')));
-    else if (b.hasAttribute('data-qnext')) { QUIZ.i++; QUIZ.ans = null; if (QUIZ.i < QUIZ.qs.length) keepQuiz(); window.scrollTo(0, 0); VIEWS.quizq(); }
+    else if (b.hasAttribute('data-qnext')) { QUIZ.i++; QUIZ.ans = null; if (QUIZ.i < QUIZ.qs.length) keepQuiz(); view.scrollTop = 0; VIEWS.quizq(); }
     else if (b.hasAttribute('data-swipe')) decide(a('data-swipe') === 'yes');
     else if (b.hasAttribute('data-seen')) { var x = me(), id = Number(a('data-seen')); if (!x.cards[id]) { x.cards[id] = today(); plus(PTS.card); save(); } VIEWS.card(id); }
     else if (b.hasAttribute('data-visit')) { var vd = a('data-visit'); history.replaceState({ v: 'diary', a: vd }, '', HOME); VIEWS.diary(vd); }
-    else if (b.hasAttribute('data-pet')) { store.cur = Number(a('data-pet')); QUIZ = null; save(); VIEWS.home(); }
+    else if (b.hasAttribute('data-pet')) { store.cur = Number(a('data-pet')); QUIZ = null; save(); go('me', null, false); }
     else if (b.hasAttribute('data-newpet')) { store.explorers.push(newExplorer(Number(a('data-newpet')))); store.cur = store.explorers.length - 1; save(); go('home'); }
     else if (b.hasAttribute('data-delpet')) {
       if (confirm('Remove this explorer and their stamps, cards and visits from this phone?')) {
@@ -1056,8 +1716,8 @@
       arrive(stop);
     } else {
       history.replaceState({ v: 'home' }, '', HOME + (params.get('season') ? '?season=' + params.get('season') : ''));
-      if (resumeQuiz(true)) { history.pushState({ v: 'quizq' }, '', HOME); VIEWS.quizq(); }
-      else VIEWS.home();
+      if (resumeQuiz(true)) { history.pushState({ v: 'quizq' }, '', HOME); show('quizq'); }
+      else show('home');
     }
   });
 })();
