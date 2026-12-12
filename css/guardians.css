@@ -776,3 +776,50 @@ body:has(.g-shell) .g-toast { top: calc(8.2rem + env(safe-area-inset-top)); }
 @media (prefers-reduced-motion: reduce) { .g-resumechip { animation: none; } }
 .g-welcometop { display: flex; padding: .2rem 0 0; }
 .g-agebtn span { white-space: nowrap; }
+
+/* Dec 12 2026: tapping a quiz photo answers; the magnifier shows it big */
+.g-chwrap { position: relative; display: grid; }
+.g-chwrap .g-choice { height: 100%; }
+.g-zoom { position: absolute; top: .2rem; right: .2rem; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255,255,255,.92); color: var(--forest); box-shadow: var(--shadow); cursor: pointer; padding: 0; }
+.g-zoom .gi { width: 1.1rem; height: 1.1rem; padding: .3rem; box-sizing: content-box; border-radius: 50%; background: rgba(255,255,255,.92); box-shadow: var(--shadow); }
+.g-zoom { background: none; box-shadow: none; }
+.g-choices.done .g-zoom { opacity: .85; }
+.g-zoombox { border: 0; padding: 0; max-width: 96vw; max-height: 92vh; background: transparent; overflow: visible; }
+.g-zoombox::backdrop { background: rgba(20, 30, 22, .85); }
+.g-zoombox img { display: block; max-width: 96vw; max-height: 88vh; border-radius: 16px; object-fit: contain; }
+.g-zoomx { position: absolute; top: .5rem; right: .5rem; width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #fff; color: var(--forest); cursor: pointer; }
+.g-zoomx .gi { width: 1.5rem; height: 1.5rem; }
+
+/* Forest wellness ring and the thank-you after a visit (Dec 12 2026) */
+@property --p { syntax: '<number>'; inherits: false; initial-value: 0; }
+.g-wring { --p: 0; flex: none; display: inline-grid; place-items: center; width: 4.2rem; height: 4.2rem; border-radius: 50%;
+  background: radial-gradient(closest-side, #fff 72%, transparent 73%), conic-gradient(var(--leaf) calc(var(--p) * 1%), var(--mist) 0); transition: --p 1.4s ease-out; }
+.g-wring b { font: 800 1.15rem var(--sans); color: var(--forest); }
+.g-wring.big { width: 8.5rem; height: 8.5rem; }
+.g-wring.big b { font-size: 2.3rem; }
+.g-wring.small { width: 2.8rem; height: 2.8rem; }
+.g-wring.small b { font-size: .85rem; }
+@media (prefers-reduced-motion: reduce) { .g-wring { transition: none; } }
+.g-wellcard { display: flex; align-items: center; gap: .9rem; margin: .8rem 0; padding: .8rem 1rem; border-radius: 18px; background: #fff; box-shadow: var(--shadow); }
+.g-wellcard div { display: grid; gap: .15rem; }
+.g-wellcard strong { color: var(--forest); font-size: 1.05rem; }
+.g-wellcard small { color: var(--muted, #5a6b5e); font-size: .8rem; }
+.g-welldone { width: min(26rem, 92vw); border: 0; border-radius: 26px; padding: 1.2rem 1.2rem 1rem; background: var(--cream); box-shadow: 0 20px 60px rgba(0,0,0,.3); text-align: center; color: var(--forest); }
+.g-welldone::backdrop { background: rgba(20, 30, 22, .6); }
+.g-welldone h2 { margin: .6rem 0 .3rem; font: 800 1.35rem var(--sans); }
+.g-wdart { position: relative; display: flex; justify-content: center; align-items: center; gap: .8rem; min-height: 9rem; overflow: hidden; }
+.g-wdart .g-pet { width: 64px; height: 64px; animation: gd-hop .8s ease-in-out 2; }
+.g-wdtime { display: flex; justify-content: center; align-items: center; gap: .35rem; margin: .2rem 0; font-size: 1.1rem; }
+.g-wdtime .gi { width: 1.2em; height: 1.2em; }
+.g-wdplus { padding: .1rem .55rem; border-radius: 99px; background: var(--sun); color: var(--ink); font-weight: 800; }
+.g-wdnext { margin: .4rem 0 .6rem; font-weight: 600; }
+.g-welldone .g-actions { margin-top: .4rem; }
+.g-welldone .g-say { margin: .4rem auto; }
+.g-timecard .g-wring.small { margin-left: auto; }
+
+/* the game's own "Add to your phone" card (Dec 12 2026) */
+.g-installbox { width: min(24rem, 92vw); border: 0; border-radius: 26px; padding: 1.4rem 1.2rem 1rem; background: var(--cream); box-shadow: 0 20px 60px rgba(0,0,0,.3); text-align: center; color: var(--forest); }
+.g-installbox::backdrop { background: rgba(20, 30, 22, .55); }
+.g-installbox img { border-radius: 18px; box-shadow: var(--shadow); }
+.g-installbox h2 { margin: .7rem 0 .3rem; font: 800 1.3rem var(--sans); }
+.g-installbox p { margin: 0 0 .6rem; }

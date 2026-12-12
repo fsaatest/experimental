@@ -127,6 +127,47 @@
   function walkMin(x, d) { return Math.max(0, forestMin(x, d) - sitMin(x, d)); }   // forest time that wasn't sitting
   function bathDay(x, d) { return walkMin(x, d) >= BATH && sitMin(x, d) >= BATH; }
   function bathDays(x) { return ftDays(x).filter(function (d) { return bathDay(x, d); }).length; }
+  // Forest wellness (Sanjeev, Dec 12 2026: "every completed visit should reflect on a health and wellness score ... something that
+  // promotes more visits"). A weekly GAME score for time among the trees, not a health measurement: the ring fills with
+  // 3 visit days (10+ minutes each), 2 hours in all, and one forest bath, counted over the last 7 days, so it only stays full if you keep coming.
+  var WELL = { days: 3, min: 120, vmin: 10, keep: 5 };
+  function wellness(x) {
+    var vd = 0, m = 0, bath = false, now = Date.now();
+    for (var i = 0; i < 7; i++) {
+      var d = dayOf(now - i * 86400000), fm = forestMin(x, d);
+      m += fm; if (fm >= WELL.vmin) vd++; if (bathDay(x, d)) bath = true;
+    }
+    return { s: Math.round(40 * Math.min(vd, WELL.days) / WELL.days + 40 * Math.min(m, WELL.min) / WELL.min + (bath ? 20 : 0)), days: vd, min: m, bath: bath };
+  }
+  function wellNext(w) {   // the one thing that grows the ring next
+    if (w.days < WELL.days) { var n = WELL.days - w.days; return 'Come back ' + (n === 1 ? 'once more' : n + ' more times') + ' this week to grow your ring.'; }
+    if (w.min < WELL.min) return (WELL.min - w.min) + ' more minutes among the trees this week fills your ring.';
+    if (!w.bath) return 'A forest bath (walk 15 minutes, sit 15) fills your ring.';
+    return 'Your ring is full! It counts the last 7 days, so keep visiting to keep it full.';
+  }
+  function wellRing(sc, from, cls) {   // the ring, drawn with CSS; it fills from "from" to "sc"
+    return '<span class="g-wring ' + (cls || '') + '" style="--p:' + (from === undefined ? sc : from) + '" data-to="' + sc + '" role="img" aria-label="Forest wellness ' + sc + ' out of 100"><b>' + sc + '</b></span>';
+  }
+  function fillRings(root) { setTimeout(function () { (root || document).querySelectorAll('.g-wring[data-to]').forEach(function (r) { r.style.setProperty('--p', r.getAttribute('data-to')); }); }, 60); }
+  var CHEERS = ['You took care of yourself today', 'Good on you for making time for the forest', 'Well done, forest friend', 'Nice work taking a forest break'];
+  function visitDone(h, secs) {   // a finished visit: a thank-you, the ring growing, and the next small goal
+    var x = me(), w = wellness(x), from = Math.min(h.w0 || 0, w.s), mins = Math.round(secs / 60), t = T();
+    var cheer = CHEERS[(x.vdone = (x.vdone || 0) + 1) % CHEERS.length], next = wellNext(w);
+    save();
+    var d = document.querySelector('.g-welldone');
+    if (!d) { d = document.createElement('dialog'); d.className = 'g-welldone'; app.appendChild(d); }   // inside the game, so its buttons work
+    d.setAttribute('data-tier', x.age || 'g68');
+    d.innerHTML = '<div class="g-wdart">' + petBadge(x) + wellRing(w.s, from, 'big') + '</div>' +
+      (t.words ? '<h2>' + esc(cheer) + '!</h2><p class="g-wdtime">' + icon('clock') + ' <b>' + fmtMin(mins) + '</b> at ' + esc(forestById(h.f).short) +
+        (w.s > from ? ' <span class="g-wdplus">+' + (w.s - from) + '</span>' : '') + '</p><p class="g-wdnext">' + esc(next) + '</p>'
+        : '<button type="button" class="g-say" data-say="' + esc(cheer + '! ' + next) + '" aria-label="Read it to me">' + icon('speak') + '</button>') +
+      '<div class="g-actions">' + btn('big', 'check', t.words ? 'Yay!' : '', 'data-wdclose') + btn('light', 'clock', t.words ? 'My forest time' : '', 'data-wdclose data-go="time"') + '</div>' +
+      (t.words ? '<p class="g-small g-center">Forest wellness is a game score for your time among the trees each week, not a health test.</p>' : '');
+    if (d.showModal && !d.open) d.showModal(); else d.setAttribute('open', '');
+    fillRings(d);
+    if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+    var stage = d.querySelector('.g-wdart'); if (stage) leaves(stage, 24);
+  }
   function calmPoints(x) {   // 1 a minute sitting (15 a day at most), 1 per 5 minutes in a forest (2 hours a day at most), 20 per forest bath
     var p = 0;
     Object.keys(x.sits).forEach(function (d) { p += Math.min(x.sits[d], BATH) * PTS.sitmin; });
@@ -316,6 +357,7 @@
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   var ICON = {
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    zoom: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8M10.5 7.8v5.4M7.8 10.5h5.4"/>',
     flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
     moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
     sunset: '<path d="M3 18h18M7 14a5 5 0 0 1 10 0M12 4v4M4.9 8.9l1.4 1.4M19.1 8.9l-1.4 1.4M9 21h6"/>',
@@ -521,7 +563,7 @@
   }
   function siteLink() {   // Sanjeev: "there is no way to get back to the site once I go to the app"
     return '<a class="g-home" href="' + esc(siteBack()) + '" aria-label="Back to the Friends of the Afforestation Areas website">' + icon('back') +
-      '<img src="' + BASE + '/img/logo-mark.png" alt="" width="30" height="30"><span>Website</span></a>';
+      '<img src="' + BASE + '/img/logo-mark.png" alt="" width="30" height="30"><span>FSAA</span></a>';
   }
   function drawTabs(active) {
     function t(id, ic, label) {
@@ -841,6 +883,8 @@
     var h = new Date().getHours(), ic = now < sun.rise || now > sun.set ? 'moon' : now < sun.rise + 3 * 3600000 ? 'summer' : now > sun.set - 2 * 3600000 ? 'sunset' : 'summer';
     var line = now > sun.set ? 'Sunrise ' + hm(sunTimes(forestGo(fo).lat, forestGo(fo).lng, new Date(now + 86400000)).rise) : now < sun.rise ? 'Sunrise ' + hm(sun.rise) :
       now < sun.rise + 3 * 3600000 ? 'Birds sing most in the morning. Sunset ' + hm(sun.set) : 'Sunset today ' + hm(sun.set);
+    var wl = wellness(x);
+    if (wl.s < 100) line += ' · Wellness ' + wl.s + '/100';
     return { cls: 'start' + (x.visits.length ? '' : ' first'), ic: icon(ic), txt: '<strong>At the forest?</strong> Start your forest clock.<span>' + line + '</span>', kid: icon('tree') + icon('next'),
       say: 'At the forest? Tap the button to start your forest clock.', act: btn('small', 'here', T().words ? 'We\'re here' : '', 'data-checkin="' + fo.id + '"') };
   }
@@ -862,6 +906,7 @@
   }
 
   VIEWS.home = function () {
+    maybeInstall();
     if (!MV) buildMap();
     measure();
     drawRoute(); drawPins(); drawTop(); locBtn();
@@ -927,7 +972,7 @@
     var x = me(), now = Date.now();
     if (x.here && x.here.f === fid) { x.here.last = now; return false; }
     if (x.here) closeVisit(now, true);
-    x.here = { f: fid, s: now, last: now };
+    x.here = { f: fid, s: now, last: now, w0: wellness(x).s };
     var got = logVisit(null, fid) ? PTS.visit : 0;
     save(); if (got) plus(got);
     return true;
@@ -938,7 +983,7 @@
     var end = Math.max(h.s, Math.min(at, h.s + MAXV)), d = dayOf(h.s), o = x.ft[d] = x.ft[d] || {};
     o[h.f] = Math.round((o[h.f] || 0) + (end - h.s) / 1000);
     delete x.here;
-    if (!quiet) { save(); drawBar(); drawCoach(); }
+    if (!quiet) { save(); drawBar(); drawCoach(); if (end - h.s >= WELL.keep * 60000) visitDone(h, (end - h.s) / 1000); }
   }
   function touchVisit() { var x = me(); if (x && x.here && Date.now() - x.here.last < HOLD) x.here.last = Date.now(); }
   function checkIn(fid) {
@@ -1278,7 +1323,7 @@
       '<div><p class="g-lvname">' + lv.name + '</p><p class="g-bigpts">' + icon('star') + '<b>' + p + '</b></p>' +
       (t.words ? '<p class="g-small">' + (lv.next !== null ? (lv.next - p) + ' more points to ' + LEVELS[lv.n + 1][1] : 'Top level!') + '</p>' : '') + '</div></section>' +
       '<button type="button" class="g-timecard' + (x.here ? ' live' : '') + '" data-go="time">' + icon('clock') + '<span><b>' + fmtMin(forestMin(x, d)) + '</b>' +
-      (t.words ? ' in a forest today<small>' + fmtMin(weekMin(x)) + ' this week' + (x.here ? ' · clock running' : '') + '</small>' : '') + '</span>' + icon('next') + '</button>' +
+      (t.words ? ' in a forest today<small>' + fmtMin(weekMin(x)) + ' this week' + (x.here ? ' · clock running' : '') + '</small>' : '') + '</span>' + wellRing(wellness(x).s, undefined, 'small') + icon('next') + '</button>' +
       '<div class="g-tiles4">' + stat('walk', km(totalWalk(x))) + stat('tree', Object.keys(x.fvisit).length + '/' + FORESTS.length) + stat('binoculars', totalSpots(x)) + stat('cards', Object.keys(x.cards).length) + '</div>' +
       '<div class="g-actions">' + btn('sun big', 'share', 'Share my score', 'data-brag="me"') + '</div>' +
       '<div id="g-memstrip"></div>' +
@@ -1288,7 +1333,7 @@
         return '<li class="' + (b[2] ? 'on' : '') + '"><span>' + icon(b[0]) + '</span><b>' + esc(b[1]) + '</b></li>';
       }).join('') + '</ul>' + (ME_ALL ? '' : '<div class="g-actions">' + btn('light small', 'trophy', 'All badges', 'data-allbadges') + '</div>') +
       (t.tabs.indexOf('cards') < 0 ? '<div class="g-tiles">' + tile('cards', 'My cards', 'data-go="collection"', Object.keys(x.cards).length || '') + '</div>' : '') +
-      '<div class="g-actions">' + btn('light small', 'lock', t.open ? 'Settings' : 'Grown-ups', 'data-go="grownups"') + '</div>';
+      '<div class="g-actions">' + (canInstall() ? btn('', 'phone', 'Add to my phone', 'data-install') : '') + btn('light small', 'lock', t.open ? 'Settings' : 'Grown-ups', 'data-go="grownups"') + '</div>';
     allPhotos().then(function (ps) {
       var el = document.getElementById('g-memstrip');
       if (!el || !ps.length) return;
@@ -1308,6 +1353,8 @@
     view.innerHTML = '<h2 class="g-title">' + icon('clock') + ' Forest time</h2>' +
       '<section class="g-timehero' + (x.here ? ' live' : '') + '"><b>' + fm + '</b><span>minutes today</span>' +
       (x.here ? '<p><i class="g-livedot"></i>' + esc(forestById(x.here.f).short) + ' since ' + hm(x.here.s) + '</p>' : '') + '</section>' +
+      (function () { var w = wellness(x); return '<section class="g-wellcard">' + wellRing(w.s) + '<div><strong>Forest wellness</strong>' +
+        (t.words ? '<span>' + esc(wellNext(w)) + '</span><small>' + w.days + '/' + WELL.days + ' visits · ' + Math.min(w.min, WELL.min) + '/' + WELL.min + ' min · forest bath ' + (w.bath ? '✓' : '–') + ' (last 7 days)</small>' : '') + '</div></section>'; })() +
       '<div class="g-actions">' + (x.here ? btn('light', 'car', 'We\'re leaving', 'data-leave') : btn('', 'here', 'We\'re here', 'data-checkin="' + curForest().id + '"')) + '</div>' +
       '<h3 class="g-h3 plain">' + icon('calendar') + ' This week</h3><div class="g-week">' + days.map(function (dd, k) {
         return '<div class="g-wday' + (dd === d ? ' today' : '') + '"><b>' + (vals[k] || '') + '</b><span class="g-wbar"><i style="height:' + Math.round(vals[k] / mx * 100) + '%"></i></span><small>' + 'SMTWTFS'[new Date(dd + 'T12:00').getDay()] + '</small></div>';
@@ -1385,7 +1432,24 @@
     });
   }
 
-  function canInstall() { return !STANDALONE && !!window.FSAAInstall && (window.FSAAPhone || PHONE); }
+  // Add to your phone (Sanjeev: "Where is the prompt to install the app?"): the site's banner is hidden inside the game, so the game
+  // offers it itself, once, on the map; "Not now" waits a week. Phones always (iPhone gets the how-to steps), computers when the browser can install.
+  function canInstall() { return !STANDALONE && !!window.FSAAInstall && (window.FSAAPhone || PHONE || (window.FSAACanPrompt && window.FSAACanPrompt())); }
+  var INSTALL_ASKED = false;
+  function maybeInstall() {
+    if (INSTALL_ASKED || !canInstall() || (window.FSAAInstallSnoozed && window.FSAAInstallSnoozed())) return;
+    setTimeout(function () {
+      if (INSTALL_ASKED || mapwrap.hidden || !store.explorers.length || document.querySelector('dialog[open]') || !document.getElementById('g-sheet').hidden) return;
+      INSTALL_ASKED = true;
+      var d = document.querySelector('.g-installbox');
+      if (!d) { d = document.createElement('dialog'); d.className = 'g-installbox'; app.appendChild(d); }
+      d.innerHTML = '<img src="' + BASE + '/img/icon-192.png" alt="" width="72" height="72"><h2>Add Forest Guardians to your phone</h2>' +
+        '<p>Open it from its own icon. It works on the trail, even without signal, and keeps your passport safe.</p>' +
+        '<div class="g-actions">' + btn('big', 'phone', 'Add to my phone', 'data-install data-installclose') + btn('light', 'close', 'Not now', 'data-installlater data-installclose') + '</div>';
+      if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+    }, 2500);
+  }
+  document.addEventListener('fsaa-installable', function () { if (!mapwrap.hidden) maybeInstall(); });
 
   var SETUP = { add: false };
   VIEWS.welcome = function (step) {
@@ -1714,8 +1778,9 @@
     var from = QUIZ.from || { v: 'home' };
     view.innerHTML = '<div class="g-progress"><button type="button" class="g-x" ' + goArgs(from) + ' aria-label="Close the quiz and go back to ' + esc(placeOf(from).txt) + '. Your quiz waits for you.">' + icon('close') + '</button><span class="g-bar"><i style="width:' + Math.round(100 * QUIZ.i / QUIZ.qs.length) + '%"></i></span><b>' + (QUIZ.i + 1) + ' / ' + QUIZ.qs.length + '</b></div>' +
       '<p class="g-ask">' + esc(q.ask) + '</p><div class="g-choices ' + q.kind + (q.hide ? ' hide' : '') + '">' + q.choices.map(function (c, i) {
-        return '<button type="button" class="g-choice" data-ans="' + i + '"' + (q.hide ? ' aria-label="Photo ' + (i + 1) + '"' : '') + '>' +
+        var b = '<button type="button" class="g-choice" data-ans="' + i + '"' + (q.hide ? ' aria-label="Photo ' + (i + 1) + '"' : '') + '>' +
           (c.img ? '<img src="' + BASE + c.img + '" alt="">' : icon(c.icon)) + '<span class="g-cl">' + esc(c.label) + '</span></button>';
+        return c.img ? '<div class="g-chwrap">' + b + '<button type="button" class="g-zoom" data-zoom="' + esc(BASE + c.img) + '" aria-label="See photo ' + (i + 1) + ' bigger">' + icon('zoom') + '</button></div>' : b;
       }).join('') + '</div><div id="g-why"></div>';
     if (QUIZ.ans !== null && QUIZ.ans !== undefined) answer(QUIZ.ans, true);
   };
@@ -1744,6 +1809,17 @@
       '<div class="g-actions g-sticky">' + btn('big', 'next', QUIZ.i + 1 < QUIZ.qs.length ? 'Next' : 'Finish', 'data-qnext') + '</div>';
     var nx = view.querySelector('[data-qnext]');
     if (nx && nx.scrollIntoView && !replay) setTimeout(function () { nx.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 250);
+  }
+  function zoomPhoto(src) {   // the photo big, with no name on it (it may be the answer); tap anywhere or the X to go back to the question
+    var d = document.querySelector('.g-zoombox');
+    if (!d) {
+      d = document.createElement('dialog'); d.className = 'g-zoombox';
+      d.innerHTML = '<img alt=""><button type="button" class="g-zoomx" aria-label="Close the big photo">' + icon('close') + '</button>';
+      d.addEventListener('click', function () { d.close(); });
+      document.body.appendChild(d);
+    }
+    d.querySelector('img').src = src;
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
   }
   VIEWS.quizend = function () {
     var stars = '';
@@ -1887,6 +1963,8 @@
       btn('light', 'next', 'Get the latest version', 'data-refresh') +
       btn('light', 'back', 'Start ' + (store.explorers.length > 1 ? 'this explorer' : 'the game') + ' over', 'data-resetme') +
       btn('light danger', 'trash', 'Erase everything on this phone', 'data-eraseall') + '</div>' +
+      '<h3>What is Forest wellness?</h3><p class="g-small">A game score from 0 to 100 for time spent in the forests over the last 7 days: 3 visits of 10 minutes or more, 2 hours in all, and one forest bath fill the ring. ' +
+      'Because it only counts the last week, it drops if you stay away and grows when you come back. It is a nudge to visit often, not a measure of anyone\'s health.</p>' +
       '<h3>Why a forest bath?</h3><p class="g-small">Researchers in Japan took 280 young adults (about 22 years old) to 24 forests. Each person walked for about 16 minutes and sat looking at the view for about 14 minutes, ' +
       'once in a forest and once in a city. In the forest they had less cortisol (a stress hormone) in their saliva, a lower pulse and lower blood pressure, and the body\'s calm-down system was more active while its alarm system was less active. ' +
       'The game\'s "walk 15, sit 15" copies those times. The study was of adults, not children, so think of it as a healthy habit, not a medical promise. ' +
@@ -2009,6 +2087,8 @@
     var b = e.target.closest('button, [data-go], [data-qsheet]');
     if (!b || !app.contains(b) && !b.closest('#g-cam')) return;
     touchVisit();   // any tap means someone is still using the app
+    if (b.hasAttribute('data-installclose')) { var ib = document.querySelector('.g-installbox'); if (ib && ib.open) ib.close(); if (b.hasAttribute('data-installlater') && window.FSAAInstallLater) window.FSAAInstallLater(); }
+    if (b.hasAttribute('data-wdclose')) { var wdd = document.querySelector('.g-welldone'); if (wdd && wdd.open) wdd.close(); }
     var a = function (n) { return b.getAttribute(n); };
     if (b.hasAttribute('data-done')) { if (CURRENT) { var s = CURRENT; CURRENT = null; stamp(s); } }
     else if (b.hasAttribute('data-pin')) pinSheet(a('data-pin'));
@@ -2042,7 +2122,9 @@
     else if (b.hasAttribute('data-cam')) openCamera(a('data-cam'), a('data-arg'));
     else if (b.hasAttribute('data-card')) go('card', a('data-card'));
     else if (b.hasAttribute('data-quiz')) { history.pushState({ v: 'card', a: a('data-quiz') }, '', HOME); VIEWS.popquiz(a('data-quiz')); }
+    else if (b.hasAttribute('data-wdclose') && !b.hasAttribute('data-go')) { /* closed above */ }
     else if (b.hasAttribute('data-ans')) answer(Number(a('data-ans')));
+    else if (b.hasAttribute('data-zoom')) zoomPhoto(a('data-zoom'));
     else if (b.hasAttribute('data-qnext')) { QUIZ.i++; QUIZ.ans = null; if (QUIZ.i < QUIZ.qs.length) keepQuiz(); view.scrollTop = 0; VIEWS.quizq(); }
     else if (b.hasAttribute('data-swipe')) decide(a('data-swipe') === 'yes');
     else if (b.hasAttribute('data-seen')) { var x = me(), id = Number(a('data-seen')); if (!x.cards[id]) { x.cards[id] = today(); plus(PTS.card); save(); } VIEWS.card(id); }

@@ -42,7 +42,8 @@ function openDialog(d) {
 //     used to link to another page keeps that link as an "Open link" button in the pop-up.
 (function () {
   var IMG = /\.(jpe?g|png|gif|webp)(\?.*)?$/i;
-  var SKIP = '.site-header, .site-footer, .brand, .logos, .logo, .cover, .pop.photo, .wpcards, .results, .credits-fold a[href^="http"]';
+  // a picture inside a button is part of the button (a quiz answer, a game tile): tapping it does what the button does
+  var SKIP = '.site-header, .site-footer, .brand, .logos, .logo, .cover, .pop.photo, .wpcards, .results, .credits-fold a[href^="http"], button, .g-zoombox';
   var box = makeDialog('photo', 'Photo'), inner = box.querySelector('.pop-inner');
   inner.innerHTML = '<figure><img alt=""><figcaption></figcaption></figure><div class="pop-links"></div>' +
     '<button class="lb-prev" aria-label="Previous photo">&#8249;</button><button class="lb-next" aria-label="Next photo">&#8250;</button>';
@@ -204,7 +205,7 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
   var STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   var KEY = 'fsaa-install-later', MONTH = 7 * 86400000;   // "not now" hides the banner for a week
   var deferred = null;
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; });
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; document.dispatchEvent(new Event('fsaa-installable')); });
   window.addEventListener('appinstalled', function () { hide(); try { localStorage.setItem(KEY, String(Date.now() + 23 * 86400000)); } catch (e) {} });   // a month
   var banner = null;
   function hide() { if (banner) { banner.remove(); banner = null; document.body.classList.remove('has-install'); } }
@@ -223,13 +224,15 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
   }
   function install() {
     if (deferred && !IOS) {
-      deferred.prompt();
+      try { deferred.prompt(); } catch (e) { howTo(); return; }   // the browser refused (no tap, or already asked): show the steps instead
       deferred.userChoice.then(function (c) { if (c.outcome === 'accepted') hide(); deferred = null; });
     } else howTo();
   }
   window.FSAAInstall = function () { if (!STANDALONE) install(); };   // used by the game's "Add to your phone" buttons
   window.FSAAInstalled = STANDALONE;
   window.FSAAPhone = PHONE;
+  window.FSAACanPrompt = function () { return !!deferred; };   // the browser offers a real install (Chrome, Edge, Samsung; phones and computers)
+  window.FSAAInstallLater = later; window.FSAAInstallSnoozed = snoozed;   // the game's own install card shares the "not now" week
   if (!PHONE || STANDALONE || !document.body.hasAttribute('data-install') || snoozed()) return;
   setTimeout(function () {
     banner = document.createElement('aside');
