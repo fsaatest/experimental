@@ -375,6 +375,8 @@ body:has(.g-shell) { padding-bottom: 0 !important; overflow: hidden; overscroll-
 .g-who .g-pts .gi { fill: var(--ink); stroke: none; width: 1.1em; height: 1.1em; }
 .g-topbar .g-draft { margin: 0; font-size: .75rem; padding: .15rem .55rem; }
 .g-body { position: relative; overflow: hidden; min-height: 0; }
+/* rows fixed so hiding the top bar or tabs (welcome screen) never moves the body into a 0-height row */
+.g-shell > .g-topbar { grid-row: 1; } .g-shell > .g-body { grid-row: 2; } .g-shell > .g-tabs { grid-row: 3; }
 .g-shell .g-view { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   padding: .4rem max(1rem, calc((100% - 40rem) / 2)) 2rem; }
 .g-shell .g-view[hidden], .g-mapwrap[hidden] { display: none; }
