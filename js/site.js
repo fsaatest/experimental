@@ -287,10 +287,29 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
   var STOP = { the: 1, a: 1, an: 1, and: 1, of: 1, to: 1, in: 1, for: 1, on: 1, at: 1, is: 1, it: 1, with: 1, or: 1, by: 1 };
   function norm(s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
   function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  // Blog posts newer than the saved list (search-news.json, saved at each build): asked from WordPress.com when search opens,
+  // one small request, so search always finds the latest posts with no scheduled job anywhere (Sanjeev, Dec 13 2026).
+  // Same row shape and clean-up as tools/wp_index.py. If WordPress can't be reached, the saved list is used on its own.
+  var WP = 'https://public-api.wordpress.com/rest/v1.1/sites/stbarbebaker.wordpress.com/posts/';
+  function plain(h) { var d = document.createElement('div'); d.innerHTML = h || ''; return (d.textContent || '').replace(/\s+/g, ' ').trim(); }
+  function newer(saved) {
+    var last = saved.reduce(function (m, r) { return r[5] > m ? r[5] : m; }, '');
+    if (!last) return Promise.resolve([]);
+    var have = {}; saved.forEach(function (r) { have[r[0]] = 1; });
+    var q = '?number=100&fields=date,title,URL,excerpt&type=post&order_by=date&order=DESC&after=' + encodeURIComponent(last + 'T00:00:00');
+    return fetch(WP + q).then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (d) {
+      return (d.posts || []).filter(function (p) { return /^https:\/\/stbarbebaker\.wordpress\.com\//.test(p.URL || '') && !have[p.URL]; }).map(function (p) {
+        var ex = plain(p.excerpt).replace(/https?:\/\/\S+\s*/g, '').replace(/\s*(\[…\]|\[\.\.\.\]|…|Continue reading.*)$/, '');
+        if (ex.length > 300) ex = ex.slice(0, 300).replace(/\s+\S*$/, '') + '…';
+        return [p.URL, plain(p.title) || (p.date || '').slice(0, 10), '', 'News', ex, (p.date || '').slice(0, 10)];
+      });
+    }).catch(function () { return []; });
+  }
   function load() {
-    // the site's pages, plus FSAA's WordPress blog posts (search-news.json, refreshed daily; search still works without it)
+    // the site's pages, plus FSAA's WordPress blog posts (the saved list topped up live with any newer posts; search still works without them)
     function get(u) { return fetch(u).then(function (r) { if (!r.ok) throw r; return r.json(); }); }
-    if (!loading) loading = Promise.all([get(idx), news ? get(news).catch(function () { return []; }) : []]).then(function (d) {
+    var blog = news ? get(news).catch(function () { return []; }).then(function (saved) { return newer(saved).then(function (fresh) { return fresh.concat(saved); }); }) : [];
+    if (!loading) loading = Promise.all([get(idx), blog]).then(function (d) {
       rows = d[0].concat(d[1]).map(function (r) {
         var day = r[5] || '', when = day ? MON[+day.slice(5, 7) - 1] + ' ' + (+day.slice(8, 10)) + ', ' + day.slice(0, 4) : '';
         return { u: r[0], t: r[1], h: r[2], s: r[3] + (when ? ' · ' + when : ''), x: r[4], ext: /^https?:/.test(r[0]),
