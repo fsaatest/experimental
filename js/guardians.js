@@ -61,10 +61,12 @@
   var store = { v: 2, cur: 0, explorers: [] };
   function newExplorer(pet) { return fill({ pet: pet }); }
   function fill(x) {   // every record an explorer keeps (older passports get the new ones empty)
-    ['found', 'plays', 'cards', 'quiz', 'qdone', 'adone', 'walk', 'snaps', 'qday', 'fvisit', 'spots', 'sits', 'wmin', 'ft', 'bseen'].forEach(function (k) { if (!x[k] || typeof x[k] !== 'object') x[k] = {}; });
+    ['found', 'plays', 'cards', 'quiz', 'qdone', 'adone', 'walk', 'snaps', 'qday', 'fvisit', 'spots', 'sits', 'wmin', 'ft', 'bseen', 'trips'].forEach(function (k) { if (!x[k] || typeof x[k] !== 'object') x[k] = {}; });
     if (!Array.isArray(x.visits)) x.visits = [];
     if (x.age === 'g69') x.age = 'g68'; else if (x.age === 'g10') x.age = 'adult';   // the five age groups became four
-    Object.keys(x.cards).forEach(function (id) { if (!speciesById(id)) delete x.cards[id]; });   // cards taken out of the deck (Dec 15 2026: sparrow, wormwood)
+    Object.keys(x.cards).forEach(function (id) { if (!speciesById(id)) delete x.cards[id]; });
+    var old = new Date(Date.now() - TRIP_KEEP * 86400000).toISOString().slice(0, 10);
+    Object.keys(x.trips).forEach(function (f) { if (!x.trips[f] || x.trips[f].d < old) delete x.trips[f]; });   // a paused trip waits a month   // cards taken out of the deck (Dec 15 2026: sparrow, wormwood)
     if (x.quest && x.quest.acts && !x.plan) x.plan = { d: x.quest.d, acts: x.quest.acts, done: x.quest.done || {} };   // missions used to live on the quest
     return x;
   }
@@ -492,7 +494,29 @@
     return ({ calm: { ic: 'sit', txt: 'Forest bath' }, plan: { ic: 'route', txt: 'Trip plan' }, spot: { ic: 'binoculars', txt: 'Spot' },
       cards: { ic: 'cards', txt: 'Cards' }, collection: { ic: 'book', txt: 'My collection' }, me: { ic: 'trophy', txt: 'Me' },
       time: { ic: 'clock', txt: 'Forest time' }, guardians: { ic: 'pin', txt: 'Guardians' }, quests: { ic: 'flag', txt: 'Plan' },
-      memory: { ic: 'book', txt: 'Memory Book' }, diary: { ic: 'diary', txt: 'Diary' } })[v] || { ic: 'map', txt: 'the map' };
+      memory: { ic: 'book', txt: 'Memory Book' }, diary: { ic: 'diary', txt: 'Diary' }, spotted: { ic: 'binoculars', txt: 'Spot' },
+      adults: { ic: 'lock', txt: 'Grown-ups' }, grownups: { ic: 'lock', txt: 'Grown-ups' }, code: { ic: 'key', txt: 'Passport code' },
+      photo: { ic: 'camera', txt: 'Photo' }, certificate: { ic: 'trophy', txt: 'Certificate' }, quizend: { ic: 'quiz', txt: 'Quiz' } })[v] || { ic: 'map', txt: 'the map' };
+  }
+  // Every screen that is not a tab's own page shows "<- where you came from" (Sanjeev, Dec 15 2026: "moving into any detail card
+  // should have a way to go back to where we came from"). The place comes with the browser history entry, so the phone's own
+  // back button and this one agree; after a reload it falls back to the screen's parent.
+  var ROOTS = { home: 1, scan: 1, quests: 1, cards: 1, me: 1, welcome: 1 }, BACKF = null;
+  var PARENT = { card: 'cards', collection: 'cards', stop: 'home', challenge: 'home', spotted: 'home', spot: 'home', stamped: 'home',
+    plan: 'quests', guardians: 'quests', calm: 'quests', time: 'me', diary: 'me', memory: 'me', photo: 'me', code: 'me', grownups: 'me',
+    adults: 'me', certificate: 'me', addpet: 'me' };
+  function backPlace() {   // where the back button goes, or null on a tab's own page and in a quiz (it has its own X)
+    var v = NOWV.v;
+    if (ROOTS[v] || QUIZV.indexOf(v) >= 0) return null;
+    if (BACKF && BACKF.v && !(BACKF.v === v && String(BACKF.a) === String(NOWV.a))) return BACKF;
+    var par = PARENT[v] || 'home';
+    if ((par === 'cards' || par === 'quests') && T().tabs.indexOf(par) < 0) par = 'home';   // K–2 has no Cards or Plan tab
+    return { v: par, parent: true };
+  }
+  function goBack() {
+    var f = backPlace();
+    if (f && !f.parent && history.state && history.state.from) history.back();
+    else go(f ? f.v : 'home', f && f.a);
   }
   function goArgs(f) { return 'data-go="' + f.v + '"' + (f.a !== undefined && f.a !== null ? ' data-arg="' + esc(String(f.a)) + '"' : ''); }
   function openQuiz() { var x = me(); return x && x.qnow && Date.now() - (x.qnow.t || 0) < QUIZ_KEEP && x.qnow.i < x.qnow.qs.length ? x.qnow : null; }
@@ -517,15 +541,21 @@
     else if (q && !onMap && v !== 'plan') chips.push({ f: { v: 'home' }, ic: 'route', txt: q.spot ? 'My trip' : q.name });
     else if (pl && pl.acts.length && !onMap && v !== 'plan') chips.push({ f: { v: 'home' }, ic: 'binoculars', txt: 'Explore' });
     if (oq && !inQuiz) chips.push({ f: { v: 'quizback' }, ic: 'quiz', txt: 'Quiz ' + (oq.i + 1) + '/' + oq.qs.length });
+    var bk = backPlace();
+    if (bk) {
+      chips = chips.filter(function (c) { return !(c.f.v === bk.v && String(c.f.a) === String(bk.a)); });
+      var pb = placeOf(bk);
+      chips.unshift({ back: true, ic: pb.ic, txt: pb.txt });
+    }
     el.hidden = !chips.length;
     el.innerHTML = chips.map(function (c) {
-      return '<button type="button" class="g-resumechip" ' + goArgs(c.f) + ' aria-label="Back to ' + esc(c.txt) + '">' + icon('back') + icon(c.ic) + '<span>' + esc(c.txt) + '</span></button>';
+      return '<button type="button" class="g-resumechip' + (c.back ? ' g-backchip' : '') + '" ' + (c.back ? 'data-back' : goArgs(c.f)) + ' aria-label="Back to ' + esc(c.txt) + '">' + icon('back') + icon(c.ic) + '<span>' + esc(c.txt) + '</span></button>';
     }).join('');
   }
   function go(name, arg, push) {
     CURRENT = null;
     if (name !== 'quizq') leaveQuiz();
-    if (push !== false) history.pushState({ v: name, a: arg }, '', HOME);
+    if (push !== false) history.pushState({ v: name, a: arg, from: { v: NOWV.v, a: NOWV.a } }, '', HOME);
     stopCamera();
     show(name, arg);
   }
@@ -578,6 +608,8 @@
     app.setAttribute('data-tier', me().age || 'g68');
   }
   function show(name, arg) {
+    var st = history.state;
+    BACKF = st && st.v === name && String(st.a) === String(arg) && st.from ? st.from : null;
     NOWV = { v: name, a: arg };
     if (QUIZV.indexOf(name) < 0 && name !== 'welcome') HERE = NOWV;
     var onMap = name === 'home' || name === 'scan';
@@ -631,6 +663,21 @@
   }
   function planToday() { var x = me(); return x.plan && x.plan.d === today() ? x.plan : null; }
   function activeQuest() { var x = me(); return x.quest ? questById(x.quest.id) : null; }
+  // One trip per forest (Sanjeev, Dec 15 2026: "folks can do part of a plan A and then drive to another place and continue plan B").
+  // The trip of the forest on the map is x.quest; a trip started in another forest waits in x.trips[forest] and comes back by itself
+  // when that forest is picked or checked in. Missions are for the whole day and count in every forest.
+  var TRIP_KEEP = 30;   // days a paused trip waits
+  function tripForest(t) { var q = t && questById(t.id); return q ? q.forest || 'rsbb' : null; }
+  function parkTrip(x) { var f = tripForest(x.quest); if (f) x.trips[f] = x.quest; delete x.quest; }
+  function forestTrip(x, fid) {   // make fid's own trip the one on the map
+    var f = tripForest(x.quest);
+    if (f === fid) return;
+    if (x.quest) parkTrip(x);
+    var t = x.trips[fid];
+    if (t && questById(t.id)) x.quest = t;
+    delete x.trips[fid];
+  }
+  function tripArg(q, fid) { return q ? (q.spot ? 's:' + q.id.slice(5) : q.id) : 'x:' + fid; }
   function bbox(f) {
     var b = [1e9, 1e9, -1e9, -1e9];
     for (var i = 0; i < f.length; i += 2) { b[0] = Math.min(b[0], f[i]); b[1] = Math.min(b[1], f[i + 1]); b[2] = Math.max(b[2], f[i]); b[3] = Math.max(b[3], f[i + 1]); }
@@ -739,7 +786,7 @@
   function fitStart() { var t = frame(startBox(), 24); MV.z = t.z; MV.tx = t.tx; MV.ty = t.ty; place(); }
   function goForest(fid, fly) {   // switch the map to another forest
     var x = me(), moved = (x.forest || 'rsbb') !== fid;
-    x.forest = fid; save();
+    forestTrip(x, fid); x.forest = fid; save();
     if (!MV || !MV.w) return;
     drawTop();
     if (moved || !fly) fitStart(); else flyTo(frame(startBox(), 24));
@@ -1110,7 +1157,7 @@
     function choice(ic, title, sub, attrs, cls) {
       return '<button type="button" class="g-choice2 ' + (cls || '') + '" ' + attrs + '>' + icon(ic) + '<span><strong>' + title + '</strong><small>' + sub + '</small></span>' + icon('next') + '</button>';
     }
-    view.innerHTML = '<div class="g-fpills" role="group" aria-label="Forest">' + FORESTS.map(function (f) {
+    view.innerHTML = myPlans() + '<div class="g-fpills" role="group" aria-label="Forest">' + FORESTS.map(function (f) {
       return '<button type="button" class="g-fpill' + (f.id === fo.id ? ' on' : '') + '" data-pickforest="' + f.id + '" aria-pressed="' + (f.id === fo.id) + '">' + icon('tree') + esc(f.short) + '</button>';
     }).join('') + '</div>' +
       '<h2 class="g-title">What do you want to do?</h2><div class="g-choices">' +
@@ -1118,6 +1165,25 @@
       choice('pin', 'Find Guardians', n ? n + ' hidden in this forest' : 'None in this forest yet', 'data-go="guardians"' + (n ? '' : ' disabled')) +
       choice('leaf', 'Forest bath', 'Walk 15 minutes, sit 15 minutes', 'data-go="calm"', 'calm') + '</div>';
   };
+  function tripDots(q) { var x = me(); return '<span class="g-dots">' + q.stops.map(function (id) { return '<i class="' + (foundNow(x, id) ? 'on' : '') + '"></i>'; }).join('') + '</span>'; }
+  function myPlans() {   // the Plan tab starts with the plan you are on (review, change, stop) and any trip waiting in another forest
+    var x = me(), q = activeQuest(), pl = planToday(), fo = curForest(), out = '';
+    if (q || pl) {
+      var acts = pl ? pl.acts.map(actById).filter(Boolean) : [], dn = acts.filter(function (o) { return actProgress(o)[0] >= (o.n || 1); }).length;
+      out += '<section class="g-myplan"><p class="g-eyebrow">' + icon('flag') + ' My plan now</p>' +
+        '<h3>' + icon(q ? 'route' : 'binoculars') + ' ' + esc(q ? q.name : 'Explore ' + fo.short) + (q ? ' ' + tripDots(q) : '') + '</h3>' +
+        (acts.length ? '<p class="g-small">' + icon('star') + ' ' + dn + ' of ' + acts.length + ' missions done today' + (Object.keys(x.trips).length ? ' (missions count in every forest)' : '') + '</p>' : '') +
+        '<div class="g-row">' + btn('small', 'map', 'Continue', 'data-go="home"') + btn('light small', 'flag', 'Review or change', 'data-go="plan" data-arg="' + esc(tripArg(q, fo.id)) + '"') +
+        btn('light small', 'cross', 'Stop', 'data-stopq') + '</div></section>';
+    }
+    var wait = Object.keys(x.trips).filter(function (f) { return f !== fo.id && questById(x.trips[f].id); });
+    if (wait.length) out += '<section class="g-myplan wait"><p class="g-eyebrow">' + icon('pin') + ' Waiting in another forest</p><ul class="g-waitlist">' + wait.map(function (f) {
+      var wq = questById(x.trips[f].id);
+      return '<li><span><strong>' + esc(wq.name) + '</strong> ' + tripDots(wq) + '<small>' + esc(forestById(f).short) + '</small></span>' +
+        btn('small', 'car', 'Go there', 'data-resumetrip="' + f + '"') + btn('light small', 'trash', 'Drop', 'data-droptrip="' + f + '"') + '</li>';
+    }).join('') + '</ul></section>';
+    return out;
+  }
   VIEWS.guardians = function () {   // one Guardian and back, or (for older players) a longer course
     var x = me(), fo = curForest(), aq = activeQuest(), st = stopsIn(fo.id), t = T();
     var qs = (DATA.quests || []).filter(function (q) { return (q.forest || 'rsbb') === fo.id && q.level <= t.courses; });
@@ -1140,10 +1206,12 @@
   }
   VIEWS.plan = function (arg, picking) {   // a trip: the route, the Guardians, today's missions (picked for you), go
     var a = planArg(arg), q = a.kind === 'q' ? questById(a.id) : a.kind === 's' ? questById('spot:' + a.id) : null;
-    if (!q) { if (a.kind === 'x') { PLAN = autoMissions(); return startPlan(arg); } return VIEWS.quests(); }
-    var x = me(), t = T(), aq = activeQuest(), mine = !!(aq && aq.id === q.id), pl = planToday();
+    var xfo = a.kind === 'x' ? FORESTS.filter(function (f) { return f.id === a.id; })[0] : null;
+    if (!q && !xfo) return VIEWS.quests();
+    var x = me(), t = T(), aq = activeQuest(), pl = planToday();
+    var mine = q ? !!(aq && aq.id === q.id) : !!(pl && !aq && curForest().id === xfo.id);
     if (!picking) PLAN = (pl && pl.acts.length ? pl.acts : autoMissions()).slice();
-    var go = parking(q.start), missions = '';
+    var go = q ? parking(q.start) : forestGo(xfo), missions = '';
     if (picking) missions = '<div class="g-acts">' + (DATA.activities || []).map(function (o) {
       var on = PLAN.indexOf(o.id) >= 0;
       return '<button type="button" class="g-act' + (on ? ' on' : '') + '" data-act="' + o.id + '" aria-pressed="' + on + '">' + icon(o.icon) + '<span>' + esc(o.label) + '</span><i>' + icon('check') + '</i></button>';
@@ -1151,20 +1219,25 @@
     else if (PLAN.length || t.pick) missions = '<div class="g-mchips">' + PLAN.map(function (id) {
       var o = actById(id); return o ? '<span class="g-mchip">' + icon(o.icon) + '<span>' + esc(o.label) + '</span></span>' : '';
     }).join('') + (t.pick ? '<button type="button" class="g-mchip edit" data-pickm="' + a.kind + ':' + a.id + '">' + icon('plus') + '<span>' + (PLAN.length ? 'Change' : 'Add missions') + '</span></button>' : '') + '</div>';
-    view.innerHTML = '<div class="g-planmap">' + miniMap(q, 'big') + '</div><h2 class="g-title">' + esc(q.name) + '</h2>' +
+    var sa = a.kind + ':' + a.id;
+    view.innerHTML = (q ? '<div class="g-planmap">' + miniMap(q, 'big') + '</div><h2 class="g-title">' + esc(q.name) + '</h2>' +
       '<div class="g-qstats big">' + stat('walk', km(q.m)) + stat('clock', mins(q)) + '</div>' +
-      '<div class="g-qgd big">' + q.stops.map(function (id2) { return '<span class="' + (foundNow(x, id2) ? 'on' : '') + '">' + guardianSVG(id2, foundNow(x, id2) ? '' : 'sil') + '</span>'; }).join('') + '</div>' +
+      '<div class="g-qgd big">' + q.stops.map(function (id2) { return '<span class="' + (foundNow(x, id2) ? 'on' : '') + '">' + guardianSVG(id2, foundNow(x, id2) ? '' : 'sil') + '</span>'; }).join('') + '</div>'
+      : '<div class="g-planmap">' + forestMini(xfo) + '</div><h2 class="g-title">Explore ' + esc(xfo.short) + '</h2>') +
+      (mine ? '<p class="g-center g-small">' + icon('check') + ' This is your plan now. Change the missions, then tap ' + (picking ? '"Save my plan"' : '"Back to the map"') + '.</p>' : '') +
       (missions ? '<h3 class="g-h3">' + icon('star') + ' Missions <small>optional</small></h3>' + missions : '') +
-      '<div class="g-actions">' + btn('big', mine ? 'map' : 'flag', mine ? 'Back to the map' : 'Let\'s go', 'data-startplan="' + a.kind + ':' + a.id + '"') +
+      '<div class="g-actions">' + btn('big', mine ? (picking ? 'check' : 'map') : 'flag', mine ? (picking ? 'Save my plan' : 'Back to the map') : 'Let\'s go', 'data-startplan="' + sa + '"') +
       dirLink(go, 'Directions to ' + (go.where || go.name)) + '</div>';
   };
   function startPlan(arg) {
-    var a = planArg(arg), x = me(), aq = activeQuest(), pl = planToday();
+    var a = planArg(arg), x = me(), pl = planToday();
     x.plan = { d: today(), acts: (PLAN || []).slice(), done: pl ? pl.done : {} };
     x.lastActs = (PLAN || []).slice();
-    var q = a.kind === 'x' ? null : questById(a.kind === 's' ? 'spot:' + a.id : a.id), isNew = q && !(aq && aq.id === q.id);
-    if (q) { if (isNew) x.quest = { id: q.id, d: today() }; x.forest = q.forest; }
-    else { delete x.quest; x.forest = a.id; }
+    var q = a.kind === 'x' ? null : questById(a.kind === 's' ? 'spot:' + a.id : a.id), fid = q ? q.forest || 'rsbb' : a.id;
+    forestTrip(x, fid);   // another forest's trip waits there; this forest's paused trip comes back
+    var aq = activeQuest(), isNew = q && !(aq && aq.id === q.id);
+    if (q) { if (isNew) x.quest = { id: q.id, d: today() }; x.forest = fid; }
+    else { delete x.quest; x.forest = fid; }
     save();
     go('home');
     if (MV.w) { drawTop(); fitStart(); }
@@ -1609,6 +1682,25 @@
       'Text: <a href="' + esc(sp.wiki) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA), as shown on iNaturalist.' +
       (sp.fsaa && sp.fsaa.tips.length ? ' "From FSAA" notes: Friends of the Saskatoon Afforestation Areas.' : '') + '</p>';
   }
+  // Short to read, tap for more (Sanjeev, Dec 15 2026: "Cards in general have lot of text. Have them as shorter text ... tapping
+  // the specific box reveals the detailed text"). The short text is never rewritten: it is the label of an FSAA "Did you know"
+  // ("Height Champion: ...") or the first part of the sentence, up to a comma or about 80 letters.
+  function shortOf(s) {
+    if (s.length <= 95) return null;
+    var m = s.match(/^([^:.!?]{3,45}):\s/);
+    if (m) return { lab: m[1] };
+    var re = /,|;|:|\u2014|\u2013|\(|\s-\s/g, mm, cut = -1;
+    while ((mm = re.exec(s))) { if (mm.index > 90) break; if (mm.index >= 30) { cut = mm.index; break; } }
+    if (cut < 0) cut = s.lastIndexOf(' ', 80);
+    return { txt: s.slice(0, cut).replace(/[\s,;:(\u2014\u2013-]+$/, '') };
+  }
+  function bubble(s) {
+    var sh = shortOf(s);
+    if (!sh) return '<p class="g-bubble">' + esc(s) + '</p>';
+    return '<button type="button" class="g-bubble g-more" data-more aria-expanded="false"><span class="g-short">' + (sh.lab ? '<b>' + esc(sh.lab) + '</b>' : esc(sh.txt)) + '…</span>' +
+      '<span class="g-full" hidden>' + esc(s) + '</span><i class="g-moreic" aria-hidden="true"></i></button>';
+  }
+  function shortText(s) { var sh = shortOf(s); return sh ? (sh.lab || sh.txt) + '…' : s; }
   function linkBtn(l) {   // an FSAA story or video; it opens in a new tab so the game stays where it was
     var ext = /^https?:/.test(l.u), vid = /youtube\.com|youtu\.be/.test(l.u);
     return '<a class="g-btn light g-storylink" href="' + (ext ? esc(l.u) : BASE + esc(l.u)) + '" target="_blank" rel="noopener">' + icon(vid ? 'youtube' : 'book') + '<span>' + esc(l.t) + '</span></a>';
@@ -1617,9 +1709,11 @@
     var f = sp.fsaa;   // story links show for every age: K–2 stories like "Sammy Red Squirrel" are read aloud by a grown-up
     if (!f) return '';
     return (f.tips.length ? '<div class="g-panel g-panel-fsaa"><p class="g-panel-title">' + icon('leaf') + ' From FSAA</p>' +
-        f.tips.map(function (tip) { return '<p class="g-bubble">' + esc(tip) + '</p>'; }).join('') + '</div>' : '') +
+        f.tips.map(bubble).join('') + '</div>' : '') +
       (f.links.length ? '<div class="g-panel g-panel-links"><p class="g-panel-title">' + icon('book') + ' Stories from FSAA</p>' +
-        '<div class="g-storylinks">' + f.links.map(linkBtn).join('') + '</div></div>' : '');
+        '<div class="g-storylinks">' + f.links.slice(0, 2).map(linkBtn).join('') +
+        (f.links.length > 2 ? '<button type="button" class="g-btn light small g-morelinks" data-morelinks>' + icon('plus') + '<span>' + (f.links.length - 2) + ' more</span></button>' +
+          '<div class="g-storylinks" hidden>' + f.links.slice(2).map(linkBtn).join('') + '</div>' : '') + '</div></div>' : '');
   }
   function cardFace(sp, under) {
     return '<article class="g-fc g-g-' + sp.group + '"' + (under ? ' aria-hidden="true"' : ' id="g-fc"') + ' data-id="' + sp.id + '">' +
@@ -1627,7 +1721,7 @@
       '<span class="g-stampmark yes">Seen it!</span><span class="g-stampmark no">Not yet</span>' +
       '<div class="g-fc-body"><p class="g-fc-group">' + icon(sp.group) + ' ' + GROUPS[sp.group] + '</p><h3>' + esc(sp.name) + '</h3>' +
       '<p class="g-fc-sci">' + esc(sp.sci) + '</p>' +
-      (sp.fun[0] ? '<p class="g-bubble">' + esc(sp.fun[0]) + '</p>' : '<p class="g-bubble">' + esc(sp.intro) + '</p>') + '</div></article>';
+      '<p class="g-bubble">' + esc(shortText(sp.fun[0] || sp.intro)) + '</p></div></article>';
   }
   VIEWS.cards = function () {
     var x = me(), d = deck(), got = Object.keys(x.cards).length, spot = spotOfMonth();
@@ -1685,8 +1779,8 @@
     var panels = '<div class="g-panel g-panel-hi"><img src="' + BASE + sp.photo + '" alt="' + esc(sp.name) + '">' +
       (g ? '<div class="g-panel-gd">' + guardianSVG(g.id) + '</div>' : '') +
       '<p class="g-bubble big">Hi! I\'m the ' + esc(sp.name) + '.</p></div>' +
-      '<div class="g-panel"><p class="g-panel-title">Who am I?</p><p class="g-bubble">' + esc(sp.intro) + '</p></div>' +
-      sp.fun.map(function (f, i) { return '<div class="g-panel"><p class="g-panel-title">Did you know?' + (sp.fun.length > 1 ? ' ' + (i + 1) : '') + '</p><p class="g-bubble">' + esc(f) + '</p></div>'; }).join('') +
+      '<div class="g-panel"><p class="g-panel-title">Who am I?</p>' + bubble(sp.intro) + '</div>' +
+      sp.fun.map(function (f, i) { return '<div class="g-panel"><p class="g-panel-title">Did you know?' + (sp.fun.length > 1 ? ' ' + (i + 1) : '') + '</p>' + bubble(f) + '</div>'; }).join('') +
       fsaaPanels(sp) +
       '<div class="g-panel"><p class="g-panel-title">When to look for me</p>' + (total(sp.months) ? monthBars(sp) +
       '<p class="g-small">Reported ' + (sp.seen.rsbb + sp.seen.gg) + ' time' + (sp.seen.rsbb + sp.seen.gg === 1 ? '' : 's') + ' in the afforestation areas on iNaturalist' + (bs ? ', most often in ' + SEASON_NAME[bs].toLowerCase() : '') + '.</p>'
@@ -2129,7 +2223,12 @@
     else if (b.hasAttribute('data-timerstop')) { var bt = endTimer(); clearTimeout(TIMER_T); VIEWS.calm(); if (bt) leaves(document.getElementById('g-crings'), 40); }
     else if (b.hasAttribute('data-forests')) forestSheet();
     else if (b.hasAttribute('data-forest')) { closeSheet(); goForest(a('data-forest'), true); }
-    else if (b.hasAttribute('data-pickforest')) { me().forest = a('data-pickforest'); save(); MV && (MV.fitted = false); VIEWS.quests(); }
+    else if (b.hasAttribute('data-pickforest')) { var pf = a('data-pickforest'); forestTrip(me(), pf); me().forest = pf; save(); MV && (MV.fitted = false); VIEWS.quests(); }
+    else if (b.hasAttribute('data-resumetrip')) { goForest(a('data-resumetrip')); go('home'); toast(activeQuest() ? activeQuest().name : 'Welcome back'); }
+    else if (b.hasAttribute('data-droptrip')) { if (confirm('Drop this trip? Your stamps and points stay.')) { delete me().trips[a('data-droptrip')]; save(); VIEWS.quests(); } }
+    else if (b.hasAttribute('data-back')) goBack();
+    else if (b.hasAttribute('data-more')) { var mo = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', mo); b.querySelector('.g-short').hidden = mo; b.querySelector('.g-full').hidden = !mo; }
+    else if (b.hasAttribute('data-morelinks')) { b.hidden = true; b.nextElementSibling.hidden = false; }
     else if (b.hasAttribute('data-spotgroup')) VIEWS.spot(a('data-spotgroup'));
     else if (b.hasAttribute('data-spotsp')) go('spotted', a('data-spotsp'));
     else if (b.hasAttribute('data-saw')) sawIt(a('data-saw'));

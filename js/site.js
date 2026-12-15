@@ -42,8 +42,10 @@ function openDialog(d) {
 //     used to link to another page keeps that link as an "Open link" button in the pop-up.
 (function () {
   var IMG = /\.(jpe?g|png|gif|webp)(\?.*)?$/i;
-  // a picture inside a button is part of the button (a quiz answer, a game tile): tapping it does what the button does
-  var SKIP = '.site-header, .site-footer, .brand, .logos, .logo, .cover, .pop.photo, .wpcards, .results, .credits-fold a[href^="http"], button, .g-zoombox';
+  // a picture inside a button is part of the button (a quiz answer, a game tile): tapping it does what the button does.
+  // The game's top bar and its "FSAA" back button too (Sanjeev, Dec 15 2026: "tapping the icon only opens the image").
+  var SKIP = '.site-header, .site-footer, .brand, .logos, .logo, .cover, .pop.photo, .wpcards, .results, .credits-fold a[href^="http"], button, .g-zoombox, ' +
+    '.g-home, .g-topbar, .g-welcometop, .g-tabs, .g-btn';
   var box = makeDialog('photo', 'Photo'), inner = box.querySelector('.pop-inner');
   inner.innerHTML = '<figure><img alt=""><figcaption></figcaption></figure><div class="pop-links"></div>' +
     '<button class="lb-prev" aria-label="Previous photo">&#8249;</button><button class="lb-next" aria-label="Next photo">&#8250;</button>';

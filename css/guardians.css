@@ -830,3 +830,27 @@ body:has(.g-shell) .g-toast { top: calc(8.2rem + env(safe-area-inset-top)); }
 .g-panel-title .gi, .g-panel-title svg { width: 1em; height: 1em; vertical-align: -.12em; }
 .g-storylinks { display: grid; gap: .5rem; margin: .4rem 0 .6rem; }
 .g-storylinks .g-btn { justify-content: flex-start; text-align: left; white-space: normal; }
+
+/* short text, tap for more (Dec 15 2026) */
+button.g-bubble.g-more { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; padding-right: 2.4rem; }
+.g-moreic { position: absolute; right: .55rem; top: 50%; width: 1.5rem; height: 1.5rem; margin-top: -.75rem; border-radius: 50%; background: var(--sun, #f2c14e); border: 2px solid #1d1d1f; }
+.g-moreic::before, .g-moreic::after { content: ""; position: absolute; left: 50%; top: 50%; width: .7rem; height: 2px; margin: -1px 0 0 -.35rem; background: #1d1d1f; }
+.g-moreic::after { transform: rotate(90deg); transition: transform .2s; }
+.g-more[aria-expanded="true"] .g-moreic::after { transform: rotate(0); }
+.g-more[aria-expanded="true"] .g-moreic { top: auto; bottom: .55rem; margin-top: 0; }
+.g-morelinks { justify-self: start; }
+/* back to where you came from */
+.g-backchip { background: var(--forest, #1f4d2b); color: #fff; border-color: var(--forest, #1f4d2b); }
+.g-backchip .gi { color: #fff; }
+/* the Plan tab: my plan now, trips waiting in another forest */
+.g-myplan { background: #fff; border: 3px solid var(--forest, #1f4d2b); border-radius: 16px; padding: .7rem .9rem; margin: 0 0 1rem; }
+.g-myplan.wait { border-style: dashed; }
+.g-myplan h3 { margin: .2rem 0 .3rem; display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; font-size: 1.15rem; }
+.g-myplan .g-eyebrow .gi { width: 1em; height: 1em; vertical-align: -.12em; }
+.g-myplan .g-small .gi { width: 1em; height: 1em; vertical-align: -.12em; }
+.g-waitlist { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.g-waitlist li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.g-waitlist li > span { flex: 1 1 12rem; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.g-waitlist small { width: 100%; color: var(--muted); }
+.g-storylinks[hidden], .g-more [hidden] { display: none; }
+.g-resumechip.g-backchip .gi, .g-resumechip.g-backchip .gi:first-child { color: #fff; }
