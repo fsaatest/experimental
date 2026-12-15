@@ -823,3 +823,10 @@ body:has(.g-shell) .g-toast { top: calc(8.2rem + env(safe-area-inset-top)); }
 .g-installbox img { border-radius: 18px; box-shadow: var(--shadow); }
 .g-installbox h2 { margin: .7rem 0 .3rem; font: 800 1.3rem var(--sans); }
 .g-installbox p { margin: 0 0 .6rem; }
+
+/* FSAA's notes and story links on a card (Dec 15 2026) */
+.g-panel-fsaa { background-color: #eef6e8; }
+.g-panel-fsaa .g-panel-title { background: var(--forest, #1f4d2b); color: #fff; }
+.g-panel-title .gi, .g-panel-title svg { width: 1em; height: 1em; vertical-align: -.12em; }
+.g-storylinks { display: grid; gap: .5rem; margin: .4rem 0 .6rem; }
+.g-storylinks .g-btn { justify-content: flex-start; text-align: left; white-space: normal; }

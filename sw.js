@@ -2,17 +2,17 @@
 // Keeps the Forest Guardians game, its stop stories and the Visit pages on the phone, so they work on the trail with no signal.
 // Pages: the web first (so FSAA's edits always show), the saved copy only when there's no connection.
 // Files (CSS, scripts, fonts, icons): the saved copy first; a new build changes their ?v= version, so phones fetch the new ones.
-var VERSION = 'c31a13edef';
+var VERSION = '2edf4c7aa4';
 var CACHE = 'fsaa-' + VERSION;
 var BASE = self.location.pathname.replace(/\/sw\.js$/, '');   // '' on friendsareas.ca, '/experimental' on the preview
 var PRECACHE = [
  "/",
  "/learn/guardians/",
  "/manifest.webmanifest",
- "/css/site.css?v=c31a13edef",
- "/css/guardians.css?v=c31a13edef",
- "/js/site.js?v=c31a13edef",
- "/js/guardians.js?v=c31a13edef",
+ "/css/site.css?v=2edf4c7aa4",
+ "/css/guardians.css?v=2edf4c7aa4",
+ "/js/site.js?v=2edf4c7aa4",
+ "/js/guardians.js?v=2edf4c7aa4",
  "/fonts/fraunces.woff2",
  "/fonts/inter.woff2",
  "/img/logo-mark.png",
@@ -42,7 +42,6 @@ var PRECACHE = [
  "/img/species/58722.jpg",
  "/img/species/46260.jpg",
  "/img/species/60132.jpg",
- "/img/species/60350.jpg",
  "/img/species/12727.jpg",
  "/img/species/144815.jpg",
  "/img/species/8021.jpg",
@@ -50,12 +49,14 @@ var PRECACHE = [
  "/img/species/1188207.jpg",
  "/img/species/9535.jpg",
  "/img/species/9744.jpg",
- "/img/species/9148.jpg",
+ "/img/species/119092.jpg",
  "/img/species/145310.jpg",
+ "/img/species/117326.jpg",
  "/img/species/3017.jpg",
  "/img/species/51702.jpg",
  "/img/species/56832.jpg",
  "/img/species/1558279.jpg",
+ "/img/species/14823.jpg",
  "/img/species/118240.jpg",
  "/img/species/344442.jpg",
  "/img/species/48473.jpg",
@@ -63,13 +64,19 @@ var PRECACHE = [
  "/img/species/203866.jpg",
  "/img/species/984193.jpg",
  "/img/species/58606.jpg",
+ "/img/species/10470.jpg",
+ "/img/species/58580.jpg",
  "/img/species/42051.jpg",
  "/img/species/1504198.jpg",
  "/img/species/522193.jpg",
  "/img/species/542186.jpg",
+ "/img/species/18236.jpg",
  "/img/species/28378.jpg",
  "/img/species/58639.jpg",
- "/img/species/42223.jpg"
+ "/img/species/42223.jpg",
+ "/img/species/18463.jpg",
+ "/img/species/1651487.jpg",
+ "/img/species/14801.jpg"
 ];
 
 function keep(path) {

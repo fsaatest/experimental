@@ -64,6 +64,7 @@
     ['found', 'plays', 'cards', 'quiz', 'qdone', 'adone', 'walk', 'snaps', 'qday', 'fvisit', 'spots', 'sits', 'wmin', 'ft', 'bseen'].forEach(function (k) { if (!x[k] || typeof x[k] !== 'object') x[k] = {}; });
     if (!Array.isArray(x.visits)) x.visits = [];
     if (x.age === 'g69') x.age = 'g68'; else if (x.age === 'g10') x.age = 'adult';   // the five age groups became four
+    Object.keys(x.cards).forEach(function (id) { if (!speciesById(id)) delete x.cards[id]; });   // cards taken out of the deck (Dec 15 2026: sparrow, wormwood)
     if (x.quest && x.quest.acts && !x.plan) x.plan = { d: x.quest.d, acts: x.quest.acts, done: x.quest.done || {} };   // missions used to live on the quest
     return x;
   }
@@ -1605,7 +1606,20 @@
   }
   function credit(sp) {
     return '<p class="g-credit">Photo: ' + esc(sp.credit) + ' via <a href="' + sp.inat + '" target="_blank" rel="noopener">iNaturalist</a>. ' +
-      'Text: <a href="' + esc(sp.wiki) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA), as shown on iNaturalist.</p>';
+      'Text: <a href="' + esc(sp.wiki) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA), as shown on iNaturalist.' +
+      (sp.fsaa && sp.fsaa.tips.length ? ' "From FSAA" notes: Friends of the Saskatoon Afforestation Areas.' : '') + '</p>';
+  }
+  function linkBtn(l) {   // an FSAA story or video; it opens in a new tab so the game stays where it was
+    var ext = /^https?:/.test(l.u), vid = /youtube\.com|youtu\.be/.test(l.u);
+    return '<a class="g-btn light g-storylink" href="' + (ext ? esc(l.u) : BASE + esc(l.u)) + '" target="_blank" rel="noopener">' + icon(vid ? 'youtube' : 'book') + '<span>' + esc(l.t) + '</span></a>';
+  }
+  function fsaaPanels(sp) {
+    var f = sp.fsaa, t = T();
+    if (!f) return '';
+    return (f.tips.length ? '<div class="g-panel g-panel-fsaa"><p class="g-panel-title">' + icon('leaf') + ' From FSAA</p>' +
+        f.tips.map(function (tip) { return '<p class="g-bubble">' + esc(tip) + '</p>'; }).join('') + '</div>' : '') +
+      (f.links.length && t.words ? '<div class="g-panel g-panel-links"><p class="g-panel-title">' + icon('book') + ' Stories from FSAA</p>' +
+        '<div class="g-storylinks">' + f.links.map(linkBtn).join('') + '</div></div>' : '');
   }
   function cardFace(sp, under) {
     return '<article class="g-fc g-g-' + sp.group + '"' + (under ? ' aria-hidden="true"' : ' id="g-fc"') + ' data-id="' + sp.id + '">' +
@@ -1673,8 +1687,10 @@
       '<p class="g-bubble big">Hi! I\'m the ' + esc(sp.name) + '.</p></div>' +
       '<div class="g-panel"><p class="g-panel-title">Who am I?</p><p class="g-bubble">' + esc(sp.intro) + '</p></div>' +
       sp.fun.map(function (f, i) { return '<div class="g-panel"><p class="g-panel-title">Did you know?' + (sp.fun.length > 1 ? ' ' + (i + 1) : '') + '</p><p class="g-bubble">' + esc(f) + '</p></div>'; }).join('') +
-      '<div class="g-panel"><p class="g-panel-title">When to look for me</p>' + monthBars(sp) +
-      '<p class="g-small">Reported ' + (sp.seen.rsbb + sp.seen.gg) + ' times in the afforestation areas on iNaturalist' + (bs ? ', most often in ' + SEASON_NAME[bs].toLowerCase() : '') + '.</p></div>';
+      fsaaPanels(sp) +
+      '<div class="g-panel"><p class="g-panel-title">When to look for me</p>' + (total(sp.months) ? monthBars(sp) +
+      '<p class="g-small">Reported ' + (sp.seen.rsbb + sp.seen.gg) + ' time' + (sp.seen.rsbb + sp.seen.gg === 1 ? '' : 's') + ' in the afforestation areas on iNaturalist' + (bs ? ', most often in ' + SEASON_NAME[bs].toLowerCase() : '') + '.</p>'
+      : '<p class="g-small">No one has reported it from the afforestation areas on iNaturalist yet. FSAA chose this card: can you spot one?</p>') + '</div>';
     view.innerHTML = '<p class="g-fc-group g-center">' + icon(sp.group) + ' ' + GROUPS[sp.group] + '</p><h2 class="g-title">' + esc(sp.name) + '</h2>' +
       '<div class="g-comic">' + panels + '</div>' + credit(sp) +
       '<div class="g-actions">' + btn('big', 'quiz', 'Pop quiz!', 'data-quiz="' + sp.id + '"') +
@@ -1952,6 +1968,8 @@
     view.innerHTML = '<h2 class="g-title">' + icon('lock') + ' Grown-ups</h2>' +
       '<h3>Follow the Friends of the Saskatoon Afforestation Areas</h3><div class="g-actions g-follow">' + follow + '</div>' +
       '<p class="g-small">Sharing a family photo? The caption tags @' + esc(DATA.instagram) + (DATA.hashtag ? ' and #' + esc(DATA.hashtag) : '') + '. You post it yourself; this app never uploads anything.</p>' +
+      '<h3>Learn more with FSAA</h3><p class="g-small">Many cards have stories and videos from FSAA. Hear a bird but can\'t see it? The free <a href="https://merlin.allaboutbirds.org/" target="_blank" rel="noopener">Merlin Bird ID</a> app can name birds by their song.</p>' +
+      '<div class="g-storylinks">' + (DATA.more || []).map(linkBtn).join('') + '</div>' +
       '<h3>Explorers on this phone</h3><ul class="g-explorers">' + explorers + '</ul>' +
       '<h3>Age group for this explorer</h3><div class="g-agepick small">' + AGES.map(function (ag) {
         return '<button type="button" class="g-agebtn' + (me().age === ag[0] ? ' on' : '') + '" data-setage="' + ag[0] + '">' + icon(ag[2]) + '<span>' + ag[1] + '</span></button>';
@@ -1972,7 +1990,8 @@
       '<h3>About this game</h3><p class="g-small">Everything stays on this phone: no accounts, no names, no ads or trackers. Location is used only while the map is open, to show the dot and count the distance walked and the minutes spent in a forest; it is never saved or sent. ' +
       'Map: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> (' + esc(MAPD.fetched) + '). ' +
       'Species facts, photos and sighting counts come from <a href="https://www.inaturalist.org/places/148938" target="_blank" rel="noopener">iNaturalist</a> ' +
-      '(fetched ' + esc(DATA.fetched) + '); the text is from Wikipedia (CC BY-SA) as shown on iNaturalist; each photo\'s credit is on its card. Species at risk are left out.</p>' +
+      '(fetched ' + esc(DATA.fetched) + '); the text is from Wikipedia (CC BY-SA) as shown on iNaturalist; each photo\'s credit is on its card. Notes marked "From FSAA" and the story links are from the Friends of the Saskatoon Afforestation Areas. ' +
+      'Species at risk are left out, and so are sparrows and yellow daisy-like flowers, which even experts find hard to tell apart.</p>' +
       '<div class="g-actions">' + btn('light', 'map', 'Back to the map', 'data-go="home"') + '</div>';
   };
 
