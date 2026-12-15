@@ -1614,11 +1614,11 @@
     return '<a class="g-btn light g-storylink" href="' + (ext ? esc(l.u) : BASE + esc(l.u)) + '" target="_blank" rel="noopener">' + icon(vid ? 'youtube' : 'book') + '<span>' + esc(l.t) + '</span></a>';
   }
   function fsaaPanels(sp) {
-    var f = sp.fsaa, t = T();
+    var f = sp.fsaa;   // story links show for every age: K–2 stories like "Sammy Red Squirrel" are read aloud by a grown-up
     if (!f) return '';
     return (f.tips.length ? '<div class="g-panel g-panel-fsaa"><p class="g-panel-title">' + icon('leaf') + ' From FSAA</p>' +
         f.tips.map(function (tip) { return '<p class="g-bubble">' + esc(tip) + '</p>'; }).join('') + '</div>' : '') +
-      (f.links.length && t.words ? '<div class="g-panel g-panel-links"><p class="g-panel-title">' + icon('book') + ' Stories from FSAA</p>' +
+      (f.links.length ? '<div class="g-panel g-panel-links"><p class="g-panel-title">' + icon('book') + ' Stories from FSAA</p>' +
         '<div class="g-storylinks">' + f.links.map(linkBtn).join('') + '</div></div>' : '');
   }
   function cardFace(sp, under) {
