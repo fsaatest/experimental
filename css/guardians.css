@@ -952,3 +952,11 @@ button.g-bubble.g-more { display: block; width: 100%; text-align: left; font: in
 .g-topbar .g-home span { min-width: 0; overflow: hidden; text-overflow: clip; }
 .g-topbar .g-who { flex: 1 0 auto; overflow: visible; }
 .g-topbar .g-clockpill { flex: 0 1 auto; }
+
+/* icon-only buttons (Round 18): round, finger-sized, the icon a little bigger */
+.g-btn.g-iconly { min-width: 52px; min-height: 52px; padding: .6rem; justify-content: center; gap: 0; flex: 0 0 auto; }
+.g-btn.g-iconly .gi { width: 1.6em; height: 1.6em; }
+.g-btn.g-iconly.big { min-width: 64px; min-height: 64px; }
+.g-btn.g-dir { border-radius: 16px; }
+.g-btn.g-dir .gi { color: #1a73e8; }
+.g-btn.g-dir.small { min-width: 48px; min-height: 48px; }

@@ -207,7 +207,15 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
   var STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   var KEY = 'fsaa-install-later', MONTH = 7 * 86400000;   // "not now" hides the banner for a week
   var deferred = null;
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; document.dispatchEvent(new Event('fsaa-installable')); });
+  // Chrome offers the install only when the app is NOT on the phone. So when it does, the app was uninstalled (or never added):
+  // forget the "installed" mark (a date in the future, set below) so the offer comes back (Sanjeev, Dec 16 2026: "After uninstalling
+  // the app, I reload the page but it does not ask me to install the app"). A "not now" (a date in the past) still waits its week.
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); deferred = e;
+    try { if (Number(localStorage.getItem(KEY) || 0) > Date.now()) localStorage.removeItem(KEY); } catch (er) {}
+    document.dispatchEvent(new Event('fsaa-installable'));
+    offer();
+  });
   window.addEventListener('appinstalled', function () { hide(); try { localStorage.setItem(KEY, String(Date.now() + 23 * 86400000)); } catch (e) {} });   // a month
   var banner = null;
   function hide() { if (banner) { banner.remove(); banner = null; document.body.classList.remove('has-install'); } }
@@ -235,19 +243,25 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
   window.FSAAPhone = PHONE;
   window.FSAACanPrompt = function () { return !!deferred; };   // the browser offers a real install (Chrome, Edge, Samsung; phones and computers)
   window.FSAAInstallLater = later; window.FSAAInstallSnoozed = snoozed;   // the game's own install card shares the "not now" week
-  if (!PHONE || STANDALONE || !document.body.hasAttribute('data-install') || snoozed()) return;
-  setTimeout(function () {
-    banner = document.createElement('aside');
-    banner.className = 'install-banner';
-    banner.setAttribute('aria-label', 'Add to your phone');
-    banner.innerHTML = '<img src="' + BASE + '/img/icon-192.png" alt="" width="48" height="48">' +
-      '<p><strong>Add Forest Guardians to your phone</strong><span>Works on the trail, even without signal.</span></p>' +
-      '<button type="button" class="btn install-yes">Add</button><button type="button" class="install-no" aria-label="Not now">&times;</button>';
-    document.body.appendChild(banner);
-    document.body.classList.add('has-install');   // room at the bottom, so the banner never hides a button
-    banner.querySelector('.install-yes').addEventListener('click', install);
-    banner.querySelector('.install-no').addEventListener('click', later);
-  }, 1500);
+  var offered = false;
+  function offer() {
+    if (offered || !PHONE || STANDALONE || !document.body.hasAttribute('data-install') || snoozed()) return;
+    offered = true;
+    setTimeout(function () {
+      if (banner) return;
+      banner = document.createElement('aside');
+      banner.className = 'install-banner';
+      banner.setAttribute('aria-label', 'Add to your phone');
+      banner.innerHTML = '<img src="' + BASE + '/img/icon-192.png" alt="" width="48" height="48">' +
+        '<p><strong>Add Forest Guardians to your phone</strong><span>Works on the trail, even without signal.</span></p>' +
+        '<button type="button" class="btn install-yes">Add</button><button type="button" class="install-no" aria-label="Not now">&times;</button>';
+      document.body.appendChild(banner);
+      document.body.classList.add('has-install');   // room at the bottom, so the banner never hides a button
+      banner.querySelector('.install-yes').addEventListener('click', install);
+      banner.querySelector('.install-no').addEventListener('click', later);
+    }, 1500);
+  }
+  offer();
 })();
 
 // 7. Home: refresh the three newest WordPress news posts live (the build's snapshot shows first, and stays if offline)
