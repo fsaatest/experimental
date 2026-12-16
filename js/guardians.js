@@ -619,6 +619,7 @@
     mapwrap.hidden = !onMap; view.hidden = onMap;
     app.classList.toggle('on-map', onMap);
     drawBar(); drawTabs(TAB_OF[name] || '');
+    view.classList.remove('g-feedmode');
     view.scrollTop = 0;
     (VIEWS[name] || VIEWS.home)(arg);
   }
@@ -1664,12 +1665,23 @@
     });
   };
 
-  // ------------------------------------------------------------------ nature cards: swipe right "seen it", left "not yet" (facts and photos from iNaturalist)
-  var skipped = [];   // "not yet" cards go to the back of today's pile
-  function deck() {
-    var x = me();
-    var left = seeded(SPECIES, today() + store.cur).filter(function (s) { return !x.cards[s.id]; });
-    return left.filter(function (s) { return skipped.indexOf(s.id) < 0; }).concat(left.filter(function (s) { return skipped.indexOf(s.id) >= 0; }));
+  // ------------------------------------------------------------------ nature cards: a feed you swipe up through, like Shorts
+  // (Sanjeev, Dec 16 2026: "kids are used to consuming shorts, so make the card swipe vertical scrollable like tik tok or youtube
+  // shorts"; "way too many info cards for every animal ... make it like a know more"). One full-screen card per species: photo,
+  // name, one short line; Seen it, Quiz and Know more down the side. Know more slides up everything else in one sheet.
+  // Facts and photos from iNaturalist; "From FSAA" notes from data/fsaa-notes.json.
+  var FEEDAT = null;   // the species last on screen in the Cards feed, so coming back to Cards carries on from there
+  var FEEDLIST = null;   // today's order, kept while the game is open, so a card you mark "Seen it" does not jump away
+  function feedOrder(first) {   // the spot of the month, then cards not seen yet (a new shuffle each day), then the ones you have
+    var key = today() + '|' + store.cur;
+    if (!FEEDLIST || FEEDLIST.key !== key) {
+      var x = me(), all = seeded(SPECIES, today() + store.cur), spot = spotOfMonth();
+      var ids = (spot && !x.cards[spot.id] ? [spot] : []).concat(all.filter(function (s) { return !x.cards[s.id]; }), all.filter(function (s) { return x.cards[s.id]; }))
+        .map(function (s) { return s.id; });
+      FEEDLIST = { key: key, ids: ids.filter(function (id, i) { return ids.indexOf(id) === i; }) };
+    }
+    var out = FEEDLIST.ids.map(speciesById).filter(Boolean);
+    return first ? [first].concat(out.filter(function (s) { return s !== first; })) : out;
   }
   function monthBars(sp) {
     var max = Math.max.apply(null, sp.months) || 1, m = new Date().getMonth();
@@ -1714,93 +1726,74 @@
     var ext = /^https?:/.test(l.u), vid = /youtube\.com|youtu\.be/.test(l.u);
     return '<a class="g-btn light g-storylink" href="' + (ext ? esc(l.u) : BASE + esc(l.u)) + '" target="_blank" rel="noopener">' + icon(vid ? 'youtube' : 'book') + '<span>' + esc(l.t) + '</span></a>';
   }
-  function fsaaPanels(sp) {
-    var f = sp.fsaa;   // story links show for every age: K–2 stories like "Sammy Red Squirrel" are read aloud by a grown-up
-    if (!f) return '';
-    return (f.tips.length ? '<div class="g-panel g-panel-fsaa"><p class="g-panel-title">' + icon('leaf') + ' From FSAA</p>' +
-        f.tips.map(bubble).join('') + '</div>' : '') +
-      (f.links.length ? '<div class="g-panel g-panel-links"><p class="g-panel-title">' + icon('book') + ' Stories from FSAA</p>' +
-        '<div class="g-storylinks">' + f.links.slice(0, 2).map(linkBtn).join('') +
-        (f.links.length > 2 ? '<button type="button" class="g-btn light small g-morelinks" data-morelinks>' + icon('plus') + '<span>' + (f.links.length - 2) + ' more</span></button>' +
-          '<div class="g-storylinks" hidden>' + f.links.slice(2).map(linkBtn).join('') + '</div>' : '') + '</div></div>' : '');
+  function storyLinks(links) {   // two FSAA stories, then "N more"; they open in a new tab so the game keeps its place
+    return '<div class="g-storylinks">' + links.slice(0, 2).map(linkBtn).join('') +
+      (links.length > 2 ? '<button type="button" class="g-btn light small g-morelinks" data-morelinks>' + icon('plus') + '<span>' + (links.length - 2) + ' more</span></button>' +
+        '<div class="g-storylinks" hidden>' + links.slice(2).map(linkBtn).join('') + '</div>' : '') + '</div>';
   }
-  function cardFace(sp, under) {
-    return '<article class="g-fc g-g-' + sp.group + '"' + (under ? ' aria-hidden="true"' : ' id="g-fc"') + ' data-id="' + sp.id + '">' +
-      '<div class="g-fc-photo"><img src="' + BASE + sp.photo + '" alt="' + esc(sp.name) + '" draggable="false"></div>' +
-      '<span class="g-stampmark yes">Seen it!</span><span class="g-stampmark no">Not yet</span>' +
-      '<div class="g-fc-body"><p class="g-fc-group">' + icon(sp.group) + ' ' + GROUPS[sp.group] + '</p><h3>' + esc(sp.name) + '</h3>' +
-      '<p class="g-fc-sci">' + esc(sp.sci) + '</p>' +
-      '<p class="g-bubble">' + esc(shortText(sp.fun[0] || sp.intro)) + '</p></div></article>';
+  function scCard(sp, i, spot) {   // one full-screen card in the feed
+    var seen = !!me().cards[sp.id], g = STOPS.filter(function (s) { return s.taxon === sp.id; })[0];
+    return '<section class="g-sc" data-id="' + sp.id + '" aria-label="' + esc(sp.name) + '">' +
+      '<img class="g-sc-photo" src="' + BASE + sp.photo + '" alt="' + esc(sp.name) + '"' + (i > 1 ? ' loading="lazy"' : '') + ' draggable="false">' +
+      (g ? '<div class="g-sc-gd">' + guardianSVG(g.id) + '</div>' : '') +
+      '<div class="g-sc-text">' + (spot ? '<p class="g-sc-spot">' + icon('star') + '<span>Spot of the month</span></p>' : '') +
+      '<p class="g-sc-group">' + icon(sp.group) + ' ' + GROUPS[sp.group] + '</p><h3>' + esc(sp.name) + '</h3>' +
+      '<p class="g-sc-fact">' + esc(shortText(sp.fun[0] || sp.intro)) + '</p></div>' +
+      '<div class="g-sc-rail">' +
+      '<button type="button" class="g-sc-btn seen' + (seen ? ' on' : '') + '" data-seen="' + sp.id + '" aria-pressed="' + seen + '">' + icon('check') + '<span>' + (seen ? 'Seen!' : 'Seen it') + '</span></button>' +
+      '<button type="button" class="g-sc-btn" data-quiz="' + sp.id + '">' + icon('quiz') + '<span>Quiz</span></button>' +
+      '<button type="button" class="g-sc-btn know" data-know aria-expanded="false">' + icon('plus') + '<span>Know more</span></button></div>' +
+      (i === 0 ? '<span class="g-sc-hint" aria-hidden="true">' + icon('down') + '</span>' : '') +
+      '<div class="g-sc-sheet" hidden></div></section>';
   }
-  VIEWS.cards = function () {
-    var x = me(), d = deck(), got = Object.keys(x.cards).length, spot = spotOfMonth();
-    var top = d[0];
-    view.innerHTML = '<h2 class="g-title">' + icon('cards') + ' Nature cards</h2>' +
-      '<div class="g-progress"><span class="g-bar"><i style="width:' + Math.round(100 * got / SPECIES.length) + '%"></i></span><b>' + got + ' / ' + SPECIES.length + '</b></div>' +
-      (top ? '<div class="g-deck">' + (d[1] ? '<div class="g-fc-under">' + cardFace(d[1], true) + '</div>' : '') + cardFace(top) + '</div>' +
-        '<div class="g-swipe-btns"><button type="button" class="g-round no" data-swipe="no" aria-label="Not yet">' + icon('cross') + '</button>' +
-        '<button type="button" class="g-round info" data-card="' + top.id + '" aria-label="Read the card">' + icon('card') + '</button>' +
-        '<button type="button" class="g-round yes" data-swipe="yes" aria-label="Seen it">' + icon('check') + '</button></div>'
-        : '<div class="g-card g-done">' + icon('star') + '<p><strong>You have seen every card!</strong></p></div>') +
-      '<div class="g-tiles">' + tile('book', 'My collection', 'data-go="collection"', got || '') +
-      (x.qnow && Date.now() - (x.qnow.t || 0) < QUIZ_KEEP ? tile('quiz', 'Finish my quiz', 'data-go="quizback"', (x.qnow.i + 1) + '/' + x.qnow.qs.length) : tile('quiz', 'Quiz', 'data-go="quiz"')) + '</div>' +
-      (spot ? '<button type="button" class="g-spot" data-card="' + spot.id + '"><img src="' + BASE + spot.photo + '" alt="" loading="lazy">' +
-        '<span><span class="g-eyebrow">Spot of the month</span><strong>' + esc(spot.name) + '</strong></span></button>' : '');
-    var c = document.getElementById('g-fc');
-    if (c) dragCard(c);
-  };
-  function decide(yes) {
-    var c = document.getElementById('g-fc');
-    if (!c) return;
-    var id = Number(c.getAttribute('data-id')), x = me();
-    c.classList.add(yes ? 'fly-yes' : 'fly-no');
-    if (yes) { if (!x.cards[id]) { x.cards[id] = today(); plus(PTS.card); } save(); }
-    else if (skipped.indexOf(id) < 0) skipped.push(id);
-    else { skipped.splice(skipped.indexOf(id), 1); skipped.push(id); }
-    setTimeout(function () { VIEWS.cards(); }, LESS_MOTION ? 0 : 280);
+  function knowMore(sp) {   // everything else about a species, in one sheet: short first, each line opens on a tap
+    var bs = bestSeason(sp), f = sp.fsaa || { tips: [], links: [] }, n = sp.seen.rsbb + sp.seen.gg;
+    function sec(ic, title, body, cls) { return '<div class="g-km' + (cls ? ' ' + cls : '') + '"><p class="g-km-title">' + icon(ic) + ' ' + title + '</p>' + body + '</div>'; }
+    return '<button type="button" class="g-sc-close" data-know aria-label="Close">' + icon('close') + '</button>' +
+      '<h3>' + esc(sp.name) + '</h3><p class="g-fc-sci">' + esc(sp.sci) + '</p>' +
+      sec('eye', 'Who am I?', bubble(sp.intro)) +
+      (sp.fun.length ? sec('star', 'Did you know?', sp.fun.map(bubble).join('')) : '') +
+      (f.tips.length ? sec('leaf', 'From FSAA', f.tips.map(bubble).join(''), 'fsaa') : '') +
+      (f.links.length ? sec('book', 'Stories from FSAA', storyLinks(f.links)) : '') +
+      sec('calendar', 'When to look for me', total(sp.months) ? monthBars(sp) +
+        '<p class="g-small">Reported ' + n + ' time' + (n === 1 ? '' : 's') + ' in the afforestation areas on iNaturalist' + (bs ? ', most often in ' + SEASON_NAME[bs].toLowerCase() : '') + '.</p>'
+        : '<p class="g-small">No one has reported it from the afforestation areas on iNaturalist yet. FSAA chose this card: can you spot one?</p>') +
+      credit(sp);
   }
-  function dragCard(c) {
-    var x0 = null, dx = 0, moved = false;
-    c.addEventListener('pointerdown', function (e) { x0 = e.clientX; dx = 0; moved = false; c.setPointerCapture(e.pointerId); c.classList.add('drag'); });
-    c.addEventListener('pointermove', function (e) {
-      if (x0 === null) return;
-      dx = e.clientX - x0; if (Math.abs(dx) > 6) moved = true;
-      c.style.transform = 'translateX(' + dx + 'px) rotate(' + dx / 18 + 'deg)';
-      c.style.setProperty('--yes', Math.max(0, Math.min(1, dx / 90)));
-      c.style.setProperty('--no', Math.max(0, Math.min(1, -dx / 90)));
-    });
-    function end() {
-      if (x0 === null) return;
-      x0 = null; c.classList.remove('drag');
-      if (dx > 90) decide(true);
-      else if (dx < -90) decide(false);
-      else { c.style.transform = ''; c.style.setProperty('--yes', 0); c.style.setProperty('--no', 0); if (!moved) go('card', c.getAttribute('data-id')); }
-    }
-    c.addEventListener('pointerup', end);
-    c.addEventListener('pointercancel', end);
+  function knowToggle(sc, open) {
+    var sh = sc.querySelector('.g-sc-sheet'), kb = sc.querySelector('.g-sc-btn.know');
+    open = open === undefined ? sh.hidden : open;
+    if (open === !sh.hidden) return;
+    if (open && !sh.innerHTML) sh.innerHTML = knowMore(speciesById(sc.getAttribute('data-id')));
+    sh.hidden = !open; kb.setAttribute('aria-expanded', open); sc.classList.toggle('knowing', open);
+    if (open) { sh.scrollTop = 0; sh.querySelector('.g-sc-close').focus({ preventScroll: true }); }
   }
-
-  VIEWS.card = function (id) {   // the comic: who am I, did you know, when to look, then a pop quiz
+  function feed(first) {
+    var x = me(), got = Object.keys(x.cards).length, spot = spotOfMonth(), list = feedOrder(first);
+    var quiz = x.qnow && Date.now() - (x.qnow.t || 0) < QUIZ_KEEP
+      ? '<button type="button" class="g-sc-pill" data-go="quizback" aria-label="Finish my quiz">' + icon('quiz') + '<b>' + (x.qnow.i + 1) + '/' + x.qnow.qs.length + '</b></button>'
+      : '<button type="button" class="g-sc-pill" data-go="quiz">' + icon('quiz') + '<span>Quiz</span></button>';
+    view.classList.add('g-feedmode');
+    view.innerHTML = '<div class="g-sc-top"><button type="button" class="g-sc-pill" data-go="collection" aria-label="My collection: ' + got + ' of ' + SPECIES.length + '">' +
+      icon('book') + '<b>' + got + '/' + SPECIES.length + '</b></button>' + quiz + '</div>' +
+      list.map(function (s, i) { return scCard(s, i, spot && s.id === spot.id); }).join('');
+    hopOnTap(view);
+    var at = first ? 0 : list.map(function (s) { return s.id; }).indexOf(FEEDAT);
+    if (at > 0) view.scrollTop = at * view.clientHeight;   // back on Cards: carry on where you were
+  }
+  VIEWS.cards = function () { feed(null); };
+  VIEWS.card = function (id) {   // a card opened from the map, a Guardian, the collection ...: the feed, starting with it
     var sp = speciesById(id);
     if (!sp) return VIEWS.cards();
-    var x = me(), seen = !!x.cards[sp.id], bs = bestSeason(sp);
-    var g = STOPS.filter(function (s) { return s.taxon === sp.id; })[0];
-    var panels = '<div class="g-panel g-panel-hi"><img src="' + BASE + sp.photo + '" alt="' + esc(sp.name) + '">' +
-      (g ? '<div class="g-panel-gd">' + guardianSVG(g.id) + '</div>' : '') +
-      '<p class="g-bubble big">Hi! I\'m the ' + esc(sp.name) + '.</p></div>' +
-      '<div class="g-panel"><p class="g-panel-title">Who am I?</p>' + bubble(sp.intro) + '</div>' +
-      sp.fun.map(function (f, i) { return '<div class="g-panel"><p class="g-panel-title">Did you know?' + (sp.fun.length > 1 ? ' ' + (i + 1) : '') + '</p>' + bubble(f) + '</div>'; }).join('') +
-      fsaaPanels(sp) +
-      '<div class="g-panel"><p class="g-panel-title">When to look for me</p>' + (total(sp.months) ? monthBars(sp) +
-      '<p class="g-small">Reported ' + (sp.seen.rsbb + sp.seen.gg) + ' time' + (sp.seen.rsbb + sp.seen.gg === 1 ? '' : 's') + ' in the afforestation areas on iNaturalist' + (bs ? ', most often in ' + SEASON_NAME[bs].toLowerCase() : '') + '.</p>'
-      : '<p class="g-small">No one has reported it from the afforestation areas on iNaturalist yet. FSAA chose this card: can you spot one?</p>') + '</div>';
-    view.innerHTML = '<p class="g-fc-group g-center">' + icon(sp.group) + ' ' + GROUPS[sp.group] + '</p><h2 class="g-title">' + esc(sp.name) + '</h2>' +
-      '<div class="g-comic">' + panels + '</div>' + credit(sp) +
-      '<div class="g-actions">' + btn('big', 'quiz', 'Pop quiz!', 'data-quiz="' + sp.id + '"') +
-      (seen ? '<p class="g-note">' + icon('check') + ' In your collection</p>' : btn('', 'check', 'I\'ve seen this one!', 'data-seen="' + sp.id + '"')) +
-      btn('light', 'cards', 'More cards', 'data-go="cards"') + '</div>';
-    hopOnTap(view);
+    feed(sp);
   };
+  view.addEventListener('scroll', function () {   // which card is on screen; a Know more sheet closes when its card scrolls away
+    if (!view.classList.contains('g-feedmode')) return;
+    var i = Math.round(view.scrollTop / (view.clientHeight || 1)), items = view.querySelectorAll('.g-sc');
+    if (!items[i]) return;
+    if (NOWV.v === 'cards') FEEDAT = Number(items[i].getAttribute('data-id'));
+    for (var k = 0; k < items.length; k++) if (k !== i && !items[k].querySelector('.g-sc-sheet').hidden) knowToggle(items[k], false);
+  }, { passive: true });
 
   VIEWS.collection = function () {
     var x = me();
@@ -2236,6 +2229,7 @@
     else if (b.hasAttribute('data-resumetrip')) { goForest(a('data-resumetrip')); go('home'); toast(activeQuest() ? activeQuest().name : 'Welcome back'); }
     else if (b.hasAttribute('data-droptrip')) { if (confirm('Drop this trip? Your stamps and points stay.')) { delete me().trips[a('data-droptrip')]; save(); VIEWS.quests(); } }
     else if (b.hasAttribute('data-back')) goBack();
+    else if (b.hasAttribute('data-know')) { var sc = b.closest('.g-sc'); if (sc) knowToggle(sc); }
     else if (b.hasAttribute('data-more')) { var mo = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', mo); b.querySelector('.g-short').hidden = mo; b.querySelector('.g-full').hidden = !mo; }
     else if (b.hasAttribute('data-morelinks')) { b.hidden = true; b.nextElementSibling.hidden = false; }
     else if (b.hasAttribute('data-spotgroup')) VIEWS.spot(a('data-spotgroup'));
@@ -2248,13 +2242,17 @@
     else if (b.hasAttribute('data-stop')) arrive(a('data-stop'));
     else if (b.hasAttribute('data-cam')) openCamera(a('data-cam'), a('data-arg'));
     else if (b.hasAttribute('data-card')) go('card', a('data-card'));
-    else if (b.hasAttribute('data-quiz')) { history.pushState({ v: 'card', a: a('data-quiz') }, '', HOME); VIEWS.popquiz(a('data-quiz')); }
+    else if (b.hasAttribute('data-quiz')) { view.classList.remove('g-feedmode'); view.scrollTop = 0; history.pushState({ v: 'card', a: a('data-quiz') }, '', HOME); VIEWS.popquiz(a('data-quiz')); }
     else if (b.hasAttribute('data-wdclose') && !b.hasAttribute('data-go')) { /* closed above */ }
     else if (b.hasAttribute('data-ans')) answer(Number(a('data-ans')));
     else if (b.hasAttribute('data-zoom')) zoomPhoto(a('data-zoom'));
     else if (b.hasAttribute('data-qnext')) { QUIZ.i++; QUIZ.ans = null; if (QUIZ.i < QUIZ.qs.length) keepQuiz(); view.scrollTop = 0; VIEWS.quizq(); }
-    else if (b.hasAttribute('data-swipe')) decide(a('data-swipe') === 'yes');
-    else if (b.hasAttribute('data-seen')) { var x = me(), id = Number(a('data-seen')); if (!x.cards[id]) { x.cards[id] = today(); plus(PTS.card); save(); } VIEWS.card(id); }
+    else if (b.hasAttribute('data-seen')) {   // in the feed: mark it in place, so the feed keeps its place
+      var x = me(), id = Number(a('data-seen'));
+      if (!x.cards[id]) { x.cards[id] = today(); plus(PTS.card); save(); drawBar(); leaves(b.closest('.g-sc'), 14); }
+      b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); b.querySelector('span').textContent = 'Seen!';
+      var cnt = view.querySelector('.g-sc-top b'); if (cnt) cnt.textContent = Object.keys(x.cards).length + '/' + SPECIES.length;
+    }
     else if (b.hasAttribute('data-visit')) { var vd = a('data-visit'); history.replaceState({ v: 'diary', a: vd }, '', HOME); VIEWS.diary(vd); }
     else if (b.hasAttribute('data-pet')) { store.cur = Number(a('data-pet')); QUIZ = null; save(); go('me', null, false); }
     else if (b.hasAttribute('data-age')) { SETUP.age = a('data-age'); VIEWS.welcome('pet'); }
