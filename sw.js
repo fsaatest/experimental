@@ -2,17 +2,17 @@
 // Keeps the Forest Guardians game, its stop stories and the Visit pages on the phone, so they work on the trail with no signal.
 // Pages: the web first (so FSAA's edits always show), the saved copy only when there's no connection.
 // Files (CSS, scripts, fonts, icons): the saved copy first; a new build changes their ?v= version, so phones fetch the new ones.
-var VERSION = 'f1a6e573f3';
+var VERSION = '8b149f2866';
 var CACHE = 'fsaa-' + VERSION;
 var BASE = self.location.pathname.replace(/\/sw\.js$/, '');   // '' on friendsareas.ca, '/experimental' on the preview
 var PRECACHE = [
  "/",
  "/learn/guardians/",
  "/manifest.webmanifest",
- "/css/site.css?v=f1a6e573f3",
- "/css/guardians.css?v=f1a6e573f3",
- "/js/site.js?v=f1a6e573f3",
- "/js/guardians.js?v=f1a6e573f3",
+ "/css/site.css?v=8b149f2866",
+ "/css/guardians.css?v=8b149f2866",
+ "/js/site.js?v=8b149f2866",
+ "/js/guardians.js?v=8b149f2866",
  "/fonts/fraunces.woff2",
  "/fonts/inter.woff2",
  "/img/logo-mark.png",
@@ -50,8 +50,10 @@ var PRECACHE = [
  "/img/species/1188207.jpg",
  "/img/species/9535.jpg",
  "/img/species/9744.jpg",
+ "/img/species/47602.jpg",
  "/img/species/119092.jpg",
  "/img/species/145310.jpg",
+ "/img/species/77399.jpg",
  "/img/species/117326.jpg",
  "/img/species/3017.jpg",
  "/img/species/51702.jpg",
@@ -64,6 +66,7 @@ var PRECACHE = [
  "/img/species/792988.jpg",
  "/img/species/203866.jpg",
  "/img/species/984193.jpg",
+ "/img/species/130378.jpg",
  "/img/species/58606.jpg",
  "/img/species/10470.jpg",
  "/img/species/58580.jpg",

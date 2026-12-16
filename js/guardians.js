@@ -1680,6 +1680,7 @@
   function credit(sp) {
     return '<p class="g-credit">Photo: ' + esc(sp.credit) + ' via <a href="' + sp.inat + '" target="_blank" rel="noopener">iNaturalist</a>. ' +
       'Text: <a href="' + esc(sp.wiki) + '" target="_blank" rel="noopener">Wikipedia</a> (CC BY-SA), as shown on iNaturalist.' +
+      (sp.reworded ? ' A few words changed at FSAA\'s request.' : '') +
       (sp.fsaa && sp.fsaa.tips.length ? ' "From FSAA" notes: Friends of the Saskatoon Afforestation Areas.' : '') + '</p>';
   }
   // Short to read, tap for more (Sanjeev, Dec 15 2026: "Cards in general have lot of text. Have them as shorter text ... tapping
@@ -1694,11 +1695,19 @@
     if (cut < 0) cut = s.lastIndexOf(' ', 80);
     return { txt: s.slice(0, cut).replace(/[\s,;:(\u2014\u2013-]+$/, '') };
   }
+  function lines(s) {   // an FSAA note with several lines (the three roses, the three deer): each line on its own, its lead name in bold
+    var ls = s.split('\n');
+    if (ls.length < 2) return esc(s);
+    return ls.map(function (l, i) {
+      var m = i ? l.match(/^([^:.!?]{3,60}):\s/) : null;
+      return '<span class="g-line">' + (m ? '<b>' + esc(m[1]) + ':</b> ' + esc(l.slice(m[0].length)) : esc(l)) + '</span>';
+    }).join('');
+  }
   function bubble(s) {
     var sh = shortOf(s);
     if (!sh) return '<p class="g-bubble">' + esc(s) + '</p>';
     return '<button type="button" class="g-bubble g-more" data-more aria-expanded="false"><span class="g-short">' + (sh.lab ? '<b>' + esc(sh.lab) + '</b>' : esc(sh.txt)) + '…</span>' +
-      '<span class="g-full" hidden>' + esc(s) + '</span><i class="g-moreic" aria-hidden="true"></i></button>';
+      '<span class="g-full" hidden>' + lines(s) + '</span><i class="g-moreic" aria-hidden="true"></i></button>';
   }
   function shortText(s) { var sh = shortOf(s); return sh ? (sh.lab || sh.txt) + '…' : s; }
   function linkBtn(l) {   // an FSAA story or video; it opens in a new tab so the game stays where it was

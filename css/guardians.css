@@ -854,3 +854,7 @@ button.g-bubble.g-more { display: block; width: 100%; text-align: left; font: in
 .g-waitlist small { width: 100%; color: var(--muted); }
 .g-storylinks[hidden], .g-more [hidden] { display: none; }
 .g-resumechip.g-backchip .gi, .g-resumechip.g-backchip .gi:first-child { color: #fff; }
+
+/* FSAA notes with several lines (Round 13) */
+.g-full .g-line { display: block; }
+.g-full .g-line + .g-line { margin-top: .55em; }
