@@ -1668,7 +1668,7 @@
   // ------------------------------------------------------------------ nature cards: a feed you swipe up through, like Shorts
   // (Sanjeev, Dec 16 2026: "kids are used to consuming shorts, so make the card swipe vertical scrollable like tik tok or youtube
   // shorts"; "way too many info cards for every animal ... make it like a know more"). One full-screen card per species: photo,
-  // name, one short line; Seen it, Quiz and Know more down the side. Know more slides up everything else in one sheet.
+  // name, one short line and its topic buttons; Seen it and Quiz down the side.
   // Facts and photos from iNaturalist; "From FSAA" notes from data/fsaa-notes.json.
   var FEEDAT = null;   // the species last on screen in the Cards feed, so coming back to Cards carries on from there
   var FEEDLIST = null;   // today's order, kept while the game is open, so a card you mark "Seen it" does not jump away
@@ -1731,42 +1731,60 @@
       (links.length > 2 ? '<button type="button" class="g-btn light small g-morelinks" data-morelinks>' + icon('plus') + '<span>' + (links.length - 2) + ' more</span></button>' +
         '<div class="g-storylinks" hidden>' + links.slice(2).map(linkBtn).join('') + '</div>' : '') + '</div>';
   }
+  // Each card's details are a row of tap-to-reveal buttons (Sanjeev, Dec 16 2026: "can we make it a bunch of tap to reveal buttons
+  // per card instead of just one block of know more"): Who am I?, Did you know?, From FSAA, Stories, When to look. A tap slides
+  // up a sheet with just that part; the same buttons along the sheet's top switch parts without closing it.
+  function topics(sp) {
+    var f = sp.fsaa || { tips: [], links: [] }, out = [{ k: 'who', ic: 'eye', t: 'Who am I?' }];
+    if (sp.fun.length) out.push({ k: 'fun', ic: 'star', t: 'Did you know?', n: sp.fun.length });
+    if (f.tips.length) out.push({ k: 'fsaa', ic: 'leaf', t: 'From FSAA', n: f.tips.length });
+    if (f.links.length) out.push({ k: 'stories', ic: 'book', t: 'Stories', n: f.links.length });
+    out.push({ k: 'when', ic: 'calendar', t: 'When to look' });
+    return out;
+  }
+  function topicBtns(sp, on, cls) {
+    return '<div class="' + cls + '" role="group" aria-label="About the ' + esc(sp.name) + '">' + topics(sp).map(function (o) {
+      return '<button type="button" class="g-topic' + (o.k === on ? ' on' : '') + '" data-topic="' + o.k + '" aria-pressed="' + (o.k === on) + '" aria-label="' + o.t + (o.n > 1 ? ' (' + o.n + ')' : '') + '">' +
+        icon(o.ic) + '<span>' + o.t + '</span>' + (o.n > 1 ? '<b>' + o.n + '</b>' : '') + '</button>';
+    }).join('') + '</div>';
+  }
   function scCard(sp, i, spot) {   // one full-screen card in the feed
     var seen = !!me().cards[sp.id], g = STOPS.filter(function (s) { return s.taxon === sp.id; })[0];
     return '<section class="g-sc" data-id="' + sp.id + '" aria-label="' + esc(sp.name) + '">' +
       '<img class="g-sc-photo" src="' + BASE + sp.photo + '" alt="' + esc(sp.name) + '"' + (i > 1 ? ' loading="lazy"' : '') + ' draggable="false">' +
       (g ? '<div class="g-sc-gd">' + guardianSVG(g.id) + '</div>' : '') +
+      '<div class="g-sc-bottom"><div class="g-sc-rail">' +
+      '<button type="button" class="g-sc-btn seen' + (seen ? ' on' : '') + '" data-seen="' + sp.id + '" aria-pressed="' + seen + '">' + icon('check') + '<span>' + (seen ? 'Seen!' : 'Seen it') + '</span></button>' +
+      '<button type="button" class="g-sc-btn" data-quiz="' + sp.id + '">' + icon('quiz') + '<span>Quiz</span></button></div>' +
       '<div class="g-sc-text">' + (spot ? '<p class="g-sc-spot">' + icon('star') + '<span>Spot of the month</span></p>' : '') +
       '<p class="g-sc-group">' + icon(sp.group) + ' ' + GROUPS[sp.group] + '</p><h3>' + esc(sp.name) + '</h3>' +
-      '<p class="g-sc-fact">' + esc(shortText(sp.fun[0] || sp.intro)) + '</p></div>' +
-      '<div class="g-sc-rail">' +
-      '<button type="button" class="g-sc-btn seen' + (seen ? ' on' : '') + '" data-seen="' + sp.id + '" aria-pressed="' + seen + '">' + icon('check') + '<span>' + (seen ? 'Seen!' : 'Seen it') + '</span></button>' +
-      '<button type="button" class="g-sc-btn" data-quiz="' + sp.id + '">' + icon('quiz') + '<span>Quiz</span></button>' +
-      '<button type="button" class="g-sc-btn know" data-know aria-expanded="false">' + icon('plus') + '<span>Know more</span></button></div>' +
+      '<p class="g-sc-fact">' + esc(shortText(sp.fun[0] || sp.intro)) + '</p>' + topicBtns(sp, '', 'g-sc-topics') + '</div></div>' +
       (i === 0 ? '<span class="g-sc-hint" aria-hidden="true">' + icon('down') + '</span>' : '') +
       '<div class="g-sc-sheet" hidden></div></section>';
   }
-  function knowMore(sp) {   // everything else about a species, in one sheet: short first, each line opens on a tap
-    var bs = bestSeason(sp), f = sp.fsaa || { tips: [], links: [] }, n = sp.seen.rsbb + sp.seen.gg;
-    function sec(ic, title, body, cls) { return '<div class="g-km' + (cls ? ' ' + cls : '') + '"><p class="g-km-title">' + icon(ic) + ' ' + title + '</p>' + body + '</div>'; }
-    return '<button type="button" class="g-sc-close" data-know aria-label="Close">' + icon('close') + '</button>' +
-      '<h3>' + esc(sp.name) + '</h3><p class="g-fc-sci">' + esc(sp.sci) + '</p>' +
-      sec('eye', 'Who am I?', bubble(sp.intro)) +
-      (sp.fun.length ? sec('star', 'Did you know?', sp.fun.map(bubble).join('')) : '') +
-      (f.tips.length ? sec('leaf', 'From FSAA', f.tips.map(bubble).join(''), 'fsaa') : '') +
-      (f.links.length ? sec('book', 'Stories from FSAA', storyLinks(f.links)) : '') +
-      sec('calendar', 'When to look for me', total(sp.months) ? monthBars(sp) +
-        '<p class="g-small">Reported ' + n + ' time' + (n === 1 ? '' : 's') + ' in the afforestation areas on iNaturalist' + (bs ? ', most often in ' + SEASON_NAME[bs].toLowerCase() : '') + '.</p>'
-        : '<p class="g-small">No one has reported it from the afforestation areas on iNaturalist yet. FSAA chose this card: can you spot one?</p>') +
-      credit(sp);
+  function topicBody(sp, k) {   // one part of the card: short first, each line opens on a tap
+    var f = sp.fsaa || { tips: [], links: [] }, bs = bestSeason(sp), n = sp.seen.rsbb + sp.seen.gg;
+    if (k === 'fun') return sp.fun.map(bubble).join('');
+    if (k === 'fsaa') return '<div class="g-km fsaa">' + f.tips.map(bubble).join('') + '</div>';
+    if (k === 'stories') return storyLinks(f.links);
+    if (k === 'when') return total(sp.months) ? monthBars(sp) +
+      '<p class="g-small">Reported ' + n + ' time' + (n === 1 ? '' : 's') + ' in the afforestation areas on iNaturalist' + (bs ? ', most often in ' + SEASON_NAME[bs].toLowerCase() : '') + '.</p>'
+      : '<p class="g-small">No one has reported it from the afforestation areas on iNaturalist yet. FSAA chose this card: can you spot one?</p>';
+    return bubble(sp.intro) + '<p class="g-fc-sci">' + esc(sp.sci) + '</p>';
   }
-  function knowToggle(sc, open) {
-    var sh = sc.querySelector('.g-sc-sheet'), kb = sc.querySelector('.g-sc-btn.know');
-    open = open === undefined ? sh.hidden : open;
-    if (open === !sh.hidden) return;
-    if (open && !sh.innerHTML) sh.innerHTML = knowMore(speciesById(sc.getAttribute('data-id')));
-    sh.hidden = !open; kb.setAttribute('aria-expanded', open); sc.classList.toggle('knowing', open);
-    if (open) { sh.scrollTop = 0; sh.querySelector('.g-sc-close').focus({ preventScroll: true }); }
+  function knowTopic(sc, k) {   // open part k of this card's sheet; the same part again, or k = null, closes it
+    var sh = sc.querySelector('.g-sc-sheet'), open = sc.getAttribute('data-topic');
+    if (!k || k === open) {
+      if (sh.hidden) return;
+      sh.hidden = true; sc.removeAttribute('data-topic'); sc.classList.remove('knowing');
+      sc.querySelectorAll('.g-sc-topics .g-topic').forEach(function (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); });
+      return;
+    }
+    var sp = speciesById(sc.getAttribute('data-id')), t = topics(sp).filter(function (o) { return o.k === k; })[0];
+    sh.innerHTML = '<div class="g-sc-sheethead"><h3>' + esc(sp.name) + '</h3><button type="button" class="g-sc-close" data-topicclose aria-label="Close">' + icon('close') + '</button></div>' +
+      topicBtns(sp, k, 'g-km-tabs') + '<div class="g-km"><p class="g-km-title">' + icon(t.ic) + ' ' + t.t + '</p>' + topicBody(sp, k) + '</div>' + credit(sp);
+    sh.hidden = false; sh.scrollTop = 0; sc.setAttribute('data-topic', k); sc.classList.add('knowing');
+    sc.querySelectorAll('.g-sc-topics .g-topic').forEach(function (b) { var on = b.getAttribute('data-topic') === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   }
   function feed(first) {
     var x = me(), got = Object.keys(x.cards).length, spot = spotOfMonth(), list = feedOrder(first);
@@ -1792,7 +1810,7 @@
     var i = Math.round(view.scrollTop / (view.clientHeight || 1)), items = view.querySelectorAll('.g-sc');
     if (!items[i]) return;
     if (NOWV.v === 'cards') FEEDAT = Number(items[i].getAttribute('data-id'));
-    for (var k = 0; k < items.length; k++) if (k !== i && !items[k].querySelector('.g-sc-sheet').hidden) knowToggle(items[k], false);
+    for (var k = 0; k < items.length; k++) if (k !== i && !items[k].querySelector('.g-sc-sheet').hidden) knowTopic(items[k], null);
   }, { passive: true });
 
   VIEWS.collection = function () {
@@ -2229,7 +2247,8 @@
     else if (b.hasAttribute('data-resumetrip')) { goForest(a('data-resumetrip')); go('home'); toast(activeQuest() ? activeQuest().name : 'Welcome back'); }
     else if (b.hasAttribute('data-droptrip')) { if (confirm('Drop this trip? Your stamps and points stay.')) { delete me().trips[a('data-droptrip')]; save(); VIEWS.quests(); } }
     else if (b.hasAttribute('data-back')) goBack();
-    else if (b.hasAttribute('data-know')) { var sc = b.closest('.g-sc'); if (sc) knowToggle(sc); }
+    else if (b.hasAttribute('data-topic')) { var sc = b.closest('.g-sc'); if (sc) knowTopic(sc, a('data-topic')); }
+    else if (b.hasAttribute('data-topicclose')) { var sc2 = b.closest('.g-sc'); if (sc2) knowTopic(sc2, null); }
     else if (b.hasAttribute('data-more')) { var mo = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', mo); b.querySelector('.g-short').hidden = mo; b.querySelector('.g-full').hidden = !mo; }
     else if (b.hasAttribute('data-morelinks')) { b.hidden = true; b.nextElementSibling.hidden = false; }
     else if (b.hasAttribute('data-spotgroup')) VIEWS.spot(a('data-spotgroup'));
