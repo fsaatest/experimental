@@ -22,6 +22,14 @@ document.querySelectorAll('[data-countdown]').forEach(function (el) {
 })();
 // 3. Pop-ups. Built on <dialog>, so Esc closes them, focus stays inside, and a photo pop-up can open on top of a card pop-up.
 document.documentElement.classList.add('js');
+// Icons for buttons made here (same drawings as templates/icons.html)
+var SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+var ICO = {
+  install: SVG + '<rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M12 7v7M9 11.5l3 3 3-3M10.5 18.5h3"/></svg>',
+  menu: SVG + '<circle cx="12" cy="5" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="19" r="1.4" fill="currentColor"/></svg>',
+  share: SVG + '<path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></svg>',
+  update: SVG + '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>'
+};
 function makeDialog(cls, label) {
   var d = document.createElement('dialog');
   d.className = 'pop ' + cls;
@@ -104,6 +112,8 @@ function openCard(c) {
   cardInner.innerHTML = (h ? '<h2>' + h.innerHTML + '</h2>' : '') + c.querySelector('.pop-content').innerHTML;
   var dir = c.querySelector('.maplinks');
   if (dir) cardInner.insertAdjacentHTML('beforeend', dir.outerHTML);
+  // copies don't get the fade-in-on-scroll, so show them now (the parking route folds were invisible in the pop-up)
+  cardInner.querySelectorAll('.reveal').forEach(function (x) { x.classList.add('in'); });
   cardBox.setAttribute('aria-label', h ? h.textContent : 'Details');
   openDialog(cardBox);
   cardBox.scrollTop = 0;
@@ -148,7 +158,7 @@ fromHash();
       var doc = new DOMParser().parseFromString(t, 'text/html'), main = doc.querySelector('main');
       if (!main) throw 0;
       main.querySelectorAll('script, .crumbs, nav.toc, .toc').forEach(function (x) { x.remove(); });
-      inner.innerHTML = main.innerHTML + '<div class="buttons"><a class="btn sun go" href="' + a.href + '">Go to this page</a></div>';
+      inner.innerHTML = main.innerHTML + '<div class="buttons"><a class="btn sun go" href="' + a.href + '">Open page</a></div>';
       inner.querySelectorAll('a[href]').forEach(function (x) { if (external(x)) { x.target = '_blank'; x.rel = 'noopener'; } });
       inner.querySelectorAll('.reveal').forEach(function (x) { x.classList.add('in'); });
       var t2 = a.hash && inner.querySelector(a.hash.replace(/([^\w#-])/g, '\\$1'));
@@ -158,7 +168,7 @@ fromHash();
 })();
 
 // 3d. "Nearest SARCAN": a live Google map of the SARCAN depots in Saskatoon, in a pop-up in the same window.
-//     "Directions in Google Maps" opens Google Maps, which picks the SARCAN nearest to the visitor (this site never asks
+//     The directions icon (turn sign) opens Google Maps, which picks the SARCAN nearest to the visitor (this site never asks
 //     for or sees their location).
 document.addEventListener('click', function (e) {
   var a = e.target.closest && e.target.closest('[data-sarcan]');
@@ -167,8 +177,10 @@ document.addEventListener('click', function (e) {
   cardInner.innerHTML = '<h2>Nearest SARCAN</h2><p class="eyebrow">SARCAN Drop and Go Number</p><p class="code sarcan-code">106100594</p>' +
     '<div class="gmap"><iframe src="https://maps.google.com/maps?q=SARCAN+Saskatoon&amp;z=11&amp;output=embed" ' +
     'title="Google map: SARCAN depots in Saskatoon" loading="lazy" allowfullscreen></iframe></div>' +
-    '<div class="buttons maplinks"><a class="btn" href="https://www.google.com/maps/dir/?api=1&amp;destination=SARCAN&amp;travelmode=driving" ' +
-    'target="_blank" rel="noopener"><span aria-hidden="true">&#x2197;</span> Directions in Google Maps</a></div>';
+    '<div class="buttons maplinks"><a class="btn dir" href="https://www.google.com/maps/dir/?api=1&amp;destination=SARCAN&amp;travelmode=driving" ' +
+    'target="_blank" rel="noopener" aria-label="Directions to SARCAN (Google Maps)" title="Directions to SARCAN (Google Maps)">' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M12 2.5 21.5 12 12 21.5 2.5 12z"/><path d="M9 15v-3.5h5.5M12.5 9l2.5 2.5-2.5 2.5"/></svg></a></div>';
   cardBox.setAttribute('aria-label', 'Nearest SARCAN');
   cardOpener = a;
   openDialog(cardBox);
@@ -198,7 +210,7 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
     if (document.querySelector('.update-banner')) return;
     var b = document.createElement('aside');
     b.className = 'update-banner'; b.setAttribute('role', 'status');
-    b.innerHTML = '<p><strong>A new version is ready</strong></p><button type="button" class="btn">Update now</button>';
+    b.innerHTML = '<p><strong>New version</strong></p><button type="button" class="btn">' + ICO.update + 'Update</button>';
     b.querySelector('button').addEventListener('click', function () { location.reload(); });
     document.body.appendChild(b);
   }
@@ -222,19 +234,21 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
   function later() { try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} hide(); }
   function snoozed() { try { return Date.now() - Number(localStorage.getItem(KEY) || 0) < MONTH; } catch (e) { return false; } }
   function howTo() {
-    var d = makeDialog('install-help', 'Add to your phone');
+    var d = makeDialog('sheet install-help', 'Install');
+    // Pictures of what to tap, not sentences (Sanjeev, Dec 16 2026). The words in bold are the phone's own menu words.
+    var arrow = '<li class="istep-arrow" aria-hidden="true">&rarr;</li>';
     var steps = IOS
-      ? '<ol class="install-steps"><li>In <strong>Safari</strong>, tap the <strong>Share</strong> button <span class="ios-share" aria-hidden="true"></span> at the bottom of the screen.</li>' +
-        '<li>Scroll down and tap <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong>. The forest icon is now on your phone.</li></ol>'
-      : '<ol class="install-steps"><li>Tap the browser menu <strong>&#8942;</strong> (top right).</li><li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li></ol>';
-    d.querySelector('.pop-inner').innerHTML = '<h2>Add Forest Guardians to your phone</h2>' + steps +
-      '<p>Then open it from the forest icon. Your passport and photos stay on your phone.</p>';
+      ? '<ol class="install-steps icons"><li aria-label="Tap Share">' + ICO.share + '</li>' + arrow +
+        '<li><strong>Add to Home Screen</strong></li>' + arrow + '<li><strong>Add</strong></li></ol>'
+      : '<ol class="install-steps icons"><li aria-label="Tap the browser menu">' + ICO.menu + '</li>' + arrow +
+        '<li><strong>Install app</strong></li></ol>';
+    d.querySelector('.pop-inner').innerHTML = '<h2>' + ICO.install + 'Install</h2>' + steps;
     d.addEventListener('close', function () { d.remove(); });
     openDialog(d);
   }
   function install() {
     if (deferred && !IOS) {
-      try { deferred.prompt(); } catch (e) { howTo(); return; }   // the browser refused (no tap, or already asked): show the steps instead
+      try { var r = deferred.prompt(); if (r && r.catch) r.catch(function () { deferred = null; howTo(); }); } catch (e) { howTo(); return; }   // the browser refused (no tap, or already asked): show the steps instead
       deferred.userChoice.then(function (c) { if (c.outcome === 'accepted') hide(); deferred = null; });
     } else howTo();
   }
@@ -251,10 +265,10 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
       if (banner) return;
       banner = document.createElement('aside');
       banner.className = 'install-banner';
-      banner.setAttribute('aria-label', 'Add to your phone');
+      banner.setAttribute('aria-label', 'Install Forest Guardians');
       banner.innerHTML = '<img src="' + BASE + '/img/icon-192.png" alt="" width="48" height="48">' +
-        '<p><strong>Add Forest Guardians to your phone</strong><span>Works on the trail, even without signal.</span></p>' +
-        '<button type="button" class="btn install-yes">Add</button><button type="button" class="install-no" aria-label="Not now">&times;</button>';
+        '<p><strong>Forest Guardians</strong><span>Works offline</span></p>' +
+        '<button type="button" class="btn install-yes">' + ICO.install + 'Install</button><button type="button" class="install-no" aria-label="Not now">&times;</button>';
       document.body.appendChild(banner);
       document.body.classList.add('has-install');   // room at the bottom, so the banner never hides a button
       banner.querySelector('.install-yes').addEventListener('click', install);

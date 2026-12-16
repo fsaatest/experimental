@@ -515,7 +515,7 @@
   };
   function icon(n) { return '<svg class="gi" viewBox="0 0 24 24" aria-hidden="true">' + (ICON[n] || ICON.other) + '</svg>'; }
   // Buttons: an icon and at most two words; a longer label becomes an icon-only button whose words are its spoken name and tooltip
-  // (Sanjeev, Dec 16 2026: "do not have long text like 'Directions on Google Maps'. Instead place meaningful icons").
+  // (Sanjeev, Dec 16 2026: no long button text; use meaningful icons, e.g. the turn sign for directions).
   function btn(cls, ic, label, attrs) {
     var name = String(label || '').replace(/<[^>]*>/g, '').trim(), long = name.split(/\s+/).length > 2;
     return '<button type="button" class="g-btn ' + cls + (long ? ' g-iconly' : '') + '" ' + (attrs || '') + (long ? ' aria-label="' + esc(name) + '" title="' + esc(name) + '"' : '') + '>' +
