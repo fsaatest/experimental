@@ -52,12 +52,12 @@
   function allPhotos() { return DB ? req(os('photos', 'readonly').getAll()) : Promise.resolve([]); }
   function delPhoto(id) { return DB ? req(os('photos', 'readwrite').delete(id)) : Promise.resolve(); }
 
-  // ------------------------------------------------------------------ explorers: up to four kids on one phone, each picked by a picture (no names)
+  // ------------------------------------------------------------------ explorers: up to six people (and dogs) on one phone, each picked by a picture (no names)
   var PETS = [
     { c: '#2f7d4f', i: 'leaf' }, { c: '#c2562b', i: 'paw' }, { c: '#5a4fcf', i: 'feather' },
     { c: '#c94a7c', i: 'flower' }, { c: '#8a5a2b', i: 'acorn' }, { c: '#1f7fa3', i: 'drop' }
   ];
-  var MAX_EXPLORERS = 4;
+  var MAX_EXPLORERS = 6;   // one per buddy picture (Sanjeev, Dec 16 2026: a parent, a partner, the kids, the dog)
   var store = { v: 2, cur: 0, explorers: [] };
   function newExplorer(pet) { return fill({ pet: pet }); }
   function fill(x) {   // every record an explorer keeps (older passports get the new ones empty)
@@ -71,7 +71,7 @@
     return x;
   }
   function me() { return store.explorers[store.cur]; }
-  function save() { if (store.explorers.length) { checkMissions(); drawBar(); } return setKV('passport', store); }
+  function save() { if (store.explorers.length) { checkMissions(); shareNow(); drawBar(); } return setKV('passport', store); }
   function today() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function nowTime() { var d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -83,6 +83,75 @@
       x.found[id] = {}; x.found[id][s] = d;
     });
     store = { v: 2, cur: 0, explorers: [x] };
+  }
+
+  // ------------------------------------------------------------------ out together (Sanjeev, Dec 16 2026: "I may visit as a parent or self or with partner or with dog.
+  // I should be able to maintain profiles for all of them, a group of them, or individually"). One person holds the phone; everyone ticked
+  // as "with me today" gets the same stamps, cards, kilometres and forest minutes. A dog gets the walking and the forest time only.
+  var SHARE = ['found', 'plays', 'cards', 'quiz', 'qdone', 'adone', 'walk', 'snaps', 'qday', 'fvisit', 'spots', 'sits', 'wmin', 'ft', 'bseen', 'visits'];
+  var SHARE_DOG = ['walk', 'fvisit', 'sits', 'wmin', 'ft', 'bseen', 'visits'];
+  var ADDUP = { plays: 1, walk: 1, snaps: 1, qday: 1, sits: 1, wmin: 1, ft: 1 };   // counters: the others get the difference added on
+  var SNAP = null, SNAPCUR = -1;
+  function together() {   // everyone out today, the player included ([] when playing alone)
+    var w = store.with;
+    return w && w.d === today() ? w.ids.filter(function (i) { return store.explorers[i]; }) : [];
+  }
+  function along() { return together().filter(function (i) { return i !== store.cur; }); }
+  function snapOf(x) { var o = {}; SHARE.forEach(function (k) { o[k] = x[k]; }); return JSON.stringify(o); }
+  function addNew(was, now, to, add) {   // put into `to` whatever is new in `now` since `was`
+    Object.keys(now).forEach(function (k) {
+      var a = was ? was[k] : undefined, b = now[k];
+      if (Array.isArray(b)) {
+        var old = Array.isArray(a) ? a : [];
+        b.forEach(function (v) { if (old.indexOf(v) < 0) { if (!Array.isArray(to[k])) to[k] = []; if (to[k].indexOf(v) < 0) to[k].push(v); } });
+      } else if (b && typeof b === 'object') {
+        var sub = to[k] && typeof to[k] === 'object' ? to[k] : {};
+        addNew(a && typeof a === 'object' ? a : null, b, sub, add);
+        if (Object.keys(sub).length) to[k] = sub;
+      } else if (a !== b) {
+        if (add && typeof b === 'number') to[k] = (Number(to[k]) || 0) + Math.max(0, b - (Number(a) || 0));
+        else if (to[k] === undefined) to[k] = b;
+      }
+    });
+  }
+  function addVisits(was, now, to) {   // diary lines: the day, its forests and its Guardians
+    now.forEach(function (v) {
+      var o = (was || []).filter(function (u) { return u.d === v.d; })[0];
+      if (o && JSON.stringify(o) === JSON.stringify(v)) return;
+      var t = to.filter(function (u) { return u.d === v.d; })[0];
+      if (!t) { t = { d: v.d, t: v.t, stops: [], f: [] }; to.push(t); }
+      if (!t.stops) t.stops = [];
+      if (!t.f) t.f = [];
+      (v.stops || []).forEach(function (id) { if (t.stops.indexOf(id) < 0) t.stops.push(id); });
+      (v.f || []).forEach(function (f) { if (t.f.indexOf(f) < 0) t.f.push(f); });
+    });
+  }
+  function shareNow() {   // save() calls this: pass on what the player did since the last save
+    var x = me();
+    if (!x) return;
+    var snap = snapOf(x);
+    if (SNAPCUR === store.cur && SNAP && SNAP !== snap) {
+      var was = JSON.parse(SNAP);
+      along().forEach(function (i) {
+        var y = store.explorers[i];
+        (y.age === 'dog' ? SHARE_DOG : SHARE).forEach(function (k) {
+          if (k === 'visits') addVisits(was.visits, x.visits, y.visits);
+          else addNew(was[k], x[k], y[k], ADDUP[k]);
+        });
+      });
+    }
+    SNAP = snap; SNAPCUR = store.cur;
+  }
+  function setTogether(ids) { store.with = ids.length > 1 ? { d: today(), ids: ids } : null; }
+  function togetherRow(others) {   // tick who is out with you; the player is always ticked (others: leave the player and + out)
+    var w = together();
+    return store.explorers.map(function (e, i) {
+      var lead = i === store.cur, on = lead || w.indexOf(i) >= 0;
+      if (others && lead) return '';
+      return '<button type="button" class="g-petbtn g-withbtn' + (on ? ' on' : '') + (lead ? ' lead' : '') + '"' +
+        (lead ? ' aria-disabled="true" aria-label="You"' : ' data-with="' + i + '" aria-pressed="' + on + '" aria-label="' + (e.age === 'dog' ? 'Dog ' : 'Explorer ') + (i + 1) + '"') + '>' +
+        petBadge(e) + (on ? '<i class="g-withtick">' + icon('check') + '</i>' : '') + '</button>';
+    }).join('') + (!others && store.explorers.length < MAX_EXPLORERS ? '<button type="button" class="g-petbtn add" data-go="addpet" aria-label="Add someone">' + icon('plus') + '</button>' : '');
   }
 
   // ------------------------------------------------------------------ progress and points (worked out from what each explorer did, never typed in)
@@ -187,6 +256,8 @@
     g68: { words: 2, tabs: ALLTABS, courses: 3, missions: ['spot', 'selfie', 'bath'], pick: 1, groups: 1, sit: [1, 5, 15], spotMax: 99, science: 0 },
     adult: { words: 2, tabs: ALLTABS, courses: 3, missions: ['bath', 'spot', 'litter'], pick: 1, groups: 1, sit: [1, 5, 15], spotMax: 99, science: 1, open: 1 }
   };
+  TIERS.dog = TIERS.k2;   // a dog's own page is the simplest one: the map and its walks
+  var DOG = ['dog', 'Dog', 'paw'];
   function T() { return TIERS[(me() || {}).age] || TIERS.g68; }
   function autoMissions() {
     var x = me(), t = T(), ok = function (id) { return !!actById(id); };
@@ -419,6 +490,7 @@
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
     leaf: '<path d="M5 19C5 9 11 4 20 4c0 9-5 15-15 15zM5 19l9-9"/>',
+    group: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 14.2c3 0 5 2.2 5 5.3"/>',
     paw: '<circle cx="7" cy="9" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="9" r="2"/><path d="M8 17c0-3 2-5 4-5s4 2 4 5-2 3-4 3-4 0-4-3z"/>',
     feather: '<path d="M20 4C10 4 5 10 5 19M5 19c7 0 12-4 14-10M9 15h5"/>',
     flower: '<circle cx="12" cy="12" r="2.5"/><path d="M12 9.5C9 3 15 3 12 9.5M14.5 12c6.5-3 6.5 3 0 0M12 14.5c3 6.5-3 6.5 0 0M9.5 12c-6.5 3-6.5-3 0 0"/>',
@@ -447,7 +519,7 @@
   }
   function petBadge(x, cls) {
     var p = PETS[x.pet] || PETS[0];
-    return '<span class="g-pet ' + (cls || '') + '" style="--pet:' + p.c + '">' + icon(p.i) + '</span>';
+    return '<span class="g-pet ' + (cls || '') + '" style="--pet:' + p.c + '">' + icon(x.age === 'dog' ? 'paw' : p.i) + '</span>';
   }
   function toast(msg) {
     var t = document.createElement('div');
@@ -504,7 +576,7 @@
   var ROOTS = { home: 1, scan: 1, quests: 1, cards: 1, me: 1, welcome: 1 }, BACKF = null;
   var PARENT = { card: 'cards', collection: 'cards', stop: 'home', challenge: 'home', spotted: 'home', spot: 'home', stamped: 'home',
     plan: 'quests', guardians: 'quests', calm: 'quests', time: 'me', diary: 'me', memory: 'me', photo: 'me', code: 'me', grownups: 'me',
-    adults: 'me', certificate: 'me', addpet: 'me' };
+    adults: 'me', certificate: 'me', addpet: 'me', together: 'me' };
   function backPlace() {   // where the back button goes, or null on a tab's own page and in a quiz (it has its own X)
     var v = NOWV.v;
     if (ROOTS[v] || QUIZV.indexOf(v) >= 0) return null;
@@ -574,13 +646,14 @@
   var bar = document.getElementById('g-bar'), tabs = document.getElementById('g-tabs'), mapwrap = document.getElementById('g-mapwrap');
   var TAB_OF = { home: 'map', scan: 'map', spot: 'map', spotted: 'map', calm: 'quests', guardians: 'quests', time: 'me', photo: 'me', memory: 'me', quests: 'quests', plan: 'quests', cards: 'cards', card: 'cards', collection: 'cards', quiz: 'cards',
     quizq: 'cards', quizend: 'cards', popquiz: 'cards', me: 'me', diary: 'me', memory: 'me', code: 'me', grownups: 'me', adults: 'me',
-    certificate: 'me', addpet: 'me' };
+    certificate: 'me', addpet: 'me', together: 'me' };
   function drawBar() {
     if (!store.explorers.length) return;
     var x = me(), p = points(x), lv = level(p);
     var fm = forestMin(x, today());
     bar.innerHTML = siteLink() +
-      '<button type="button" class="g-who" data-go="me" aria-label="Me: ' + p + ' points, level ' + lv.name + '">' + petBadge(x) +
+      '<button type="button" class="g-who" data-go="me" aria-label="Me: ' + p + ' points, level ' + lv.name + (along().length ? ', out with ' + along().length + ' more' : '') + '">' + petBadge(x) +
+      (along().length ? '<span class="g-along">' + along().slice(0, 3).map(function (i) { return petBadge(store.explorers[i], 'mini'); }).join('') + (along().length > 3 ? '<b>+' + (along().length - 3) + '</b>' : '') + '</span>' : '') +
       '<span class="g-pts">' + icon('star') + '<b>' + p + '</b></span></button>' +
       '<button type="button" class="g-clockpill' + (x.here ? ' live' : '') + '" data-go="time" aria-label="Forest time today: ' + fm + ' minutes">' + icon('clock') + '<b>' + fm + '</b><small>min</small></button>';
     drawResume();
@@ -605,7 +678,7 @@
     tabs.innerHTML = show1.map(function (id) {
       return id === 'scan' ? '<button type="button" class="g-tab g-scanbtn" data-go="scan" aria-label="Scan a sign">' + icon('scan') + '</button>' : t(id, all[id][0], all[id][1]);
     }).join('');
-    app.setAttribute('data-tier', me().age || 'g68');
+    app.setAttribute('data-tier', me().age === 'dog' ? 'k2' : me().age || 'g68');
   }
   function show(name, arg) {
     var st = history.state;
@@ -1394,6 +1467,10 @@
     }).join('');
     var bs = badges(x), got = bs.filter(function (b) { return b[2]; }), show1 = ME_ALL ? bs : got.concat(bs.filter(function (b) { return !b[2]; }).slice(0, 3));
     view.innerHTML = '<div class="g-pets g-center">' + pets + '</div>' +
+      (store.explorers.length > 1 ?
+        '<section class="g-together">' + '<h2>' + icon('group') + (t.words ? ' With you today' : '') + '</h2><div class="g-pets">' + togetherRow(true) + '</div>' +
+        (t.words ? '<p class="g-small">Everyone ticked gets what you find today. Dogs get the walk and the forest time.</p>' : '') + '</section>' :
+        '<section class="g-together one">' + '<h2>' + icon('group') + (t.words ? ' Out with family or a dog?' : '') + '</h2>' + btn('light small', 'plus', 'Add someone', 'data-go="addpet"') + '</section>') +
       '<section class="g-mehero"><div class="g-lvring" style="--pct:' + lv.pct + '">' + icon('lv' + lv.n) + '</div>' +
       '<div><p class="g-lvname">' + lv.name + '</p><p class="g-bigpts">' + icon('star') + '<b>' + p + '</b></p>' +
       (t.words ? '<p class="g-small">' + (lv.next !== null ? (lv.next - p) + ' more points to ' + LEVELS[lv.n + 1][1] : 'Top level!') + '</p>' : '') + '</div></section>' +
@@ -1530,9 +1607,9 @@
   VIEWS.welcome = function (step) {
     if (step !== 'pet') {
       view.innerHTML = (SETUP.add ? '' : '<div class="g-welcometop">' + siteLink() + '</div>') + '<section class="g-welcome"><div class="g-welcomeart">' + guardianSVG(STOPS[0].id) + guardianSVG(STOPS[STOPS.length - 1].id) + '</div>' +
-        '<h2 class="g-title">Forest Guardians</h2><p class="g-ask">Who\'s playing?</p><div class="g-agepick">' + AGES.map(function (a) {
+        '<h2 class="g-title">Forest Guardians</h2><p class="g-ask">' + (SETUP.add ? 'Who\'s joining?' : 'Who\'s playing?') + '</p><div class="g-agepick">' + (SETUP.add ? AGES.concat([DOG]) : AGES).map(function (a) {
           return '<button type="button" class="g-agebtn" data-age="' + a[0] + '">' + icon(a[2]) + '<span>' + a[1] + '</span></button>';
-        }).join('') + '</div>' + (SETUP.add ? '<div class="g-actions">' + btn('light', 'back', 'Back', 'data-go="me"') + '</div>' : '') + '</section>';
+        }).join('') + '</div>' + (SETUP.add ? '<div class="g-actions">' + btn('light', 'back', 'Back', 'data-go="together"') + '</div>' : '') + '</section>';
       return;
     }
     var mine = SETUP.add ? null : (me() || {}).pet, used = store.explorers.map(function (e) { return e.pet; }).filter(function (p) { return p !== mine; });
@@ -1541,6 +1618,13 @@
     }).join('') + '</div><p class="g-small g-center">No names needed. Everything stays on this phone.</p></section>';
   };
   VIEWS.addpet = function () { SETUP = { add: true }; VIEWS.welcome(); };
+  VIEWS.together = function () {   // after setting up, and after adding someone: who is out today?
+    var t = T();
+    view.innerHTML = '<section class="g-welcome g-togetherpage"><p class="g-ask">' + icon('group') + (t.words ? ' Anyone with you?' : '') + '</p>' +
+      '<div class="g-pets g-center">' + togetherRow() + '</div>' +
+      (t.words ? '<p class="g-small g-center">Tick who is with you. Everyone ticked gets what you find today. No names needed.</p>' : '') +
+      '<div class="g-actions">' + (store.explorers.length < MAX_EXPLORERS ? btn('light', 'plus', 'Add someone', 'data-go="addpet"') : '') + btn('sun big', 'check', 'Let\'s go', 'data-go="home"') + '</div></section>';
+  };
   VIEWS.stop = function (id) {
     var s = stopById(id);
     if (!s) return VIEWS.home();
@@ -2273,13 +2357,35 @@
       var cnt = view.querySelector('.g-sc-top b'); if (cnt) cnt.textContent = Object.keys(x.cards).length + '/' + SPECIES.length;
     }
     else if (b.hasAttribute('data-visit')) { var vd = a('data-visit'); history.replaceState({ v: 'diary', a: vd }, '', HOME); VIEWS.diary(vd); }
-    else if (b.hasAttribute('data-pet')) { store.cur = Number(a('data-pet')); QUIZ = null; save(); go('me', null, false); }
+    else if (b.hasAttribute('data-pet')) {   // play as someone else; whoever was out together stays together
+      save();
+      var w0 = together();
+      store.cur = Number(a('data-pet')); QUIZ = null;
+      if (w0.length && w0.indexOf(store.cur) < 0) { w0.push(store.cur); setTogether(w0); }
+      save(); go('me', null, false);
+    }
+    else if (b.hasAttribute('data-with')) {   // tick or untick someone who is out with you today
+      save();
+      var w1 = together(), wi = Number(a('data-with'));
+      if (w1.indexOf(store.cur) < 0) w1.push(store.cur);
+      if (w1.indexOf(wi) >= 0) w1.splice(w1.indexOf(wi), 1); else w1.push(wi);
+      setTogether(w1); save();
+      var sc = view.scrollTop; (VIEWS[NOWV.v] || VIEWS.me)(NOWV.a); view.scrollTop = sc;
+    }
     else if (b.hasAttribute('data-age')) { SETUP.age = a('data-age'); VIEWS.welcome('pet'); }
     else if (b.hasAttribute('data-newpet')) {
       var np = Number(a('data-newpet'));
-      if (SETUP.add || !store.explorers.length) { var nx1 = newExplorer(np); nx1.age = SETUP.age || 'g68'; store.explorers.push(nx1); store.cur = store.explorers.length - 1; }
-      else { me().pet = np; me().age = SETUP.age || 'g68'; }
-      SETUP = { add: false }; save(); go('home');
+      var next = 'home';
+      if (SETUP.add) {   // someone new joins the player (who keeps the phone) and is ticked as out together today
+        save();
+        var nx1 = newExplorer(np), w2 = together();
+        nx1.age = SETUP.age || 'g68'; store.explorers.push(nx1);
+        if (w2.indexOf(store.cur) < 0) w2.push(store.cur);
+        w2.push(store.explorers.length - 1); setTogether(w2); next = 'together';
+      }
+      else if (!store.explorers.length) { var nx0 = newExplorer(np); nx0.age = SETUP.age || 'g68'; store.explorers.push(nx0); store.cur = 0; next = 'together'; }
+      else { me().pet = np; me().age = SETUP.age || 'g68'; if (store.explorers.length === 1) next = 'together'; }   // first time: anyone with you?
+      SETUP = { add: false }; save(); go(next);
     }
     else if (b.hasAttribute('data-checkin')) { closeSheet(); checkIn(a('data-checkin')); }
     else if (b.hasAttribute('data-leave')) { closeVisit(Date.now()); closeSheet(); toast('Forest clock stopped'); if (!view.hidden) VIEWS.time(); }
@@ -2289,7 +2395,7 @@
     else if (b.hasAttribute('data-setage')) { me().age = a('data-setage'); save(); drawTabs(''); VIEWS.adults(); }
     else if (b.hasAttribute('data-delpet')) {
       if (confirm('Remove this explorer and their stamps, cards and visits from this phone?')) {
-        store.explorers.splice(Number(a('data-delpet')), 1); store.cur = 0; save(); VIEWS.adults();
+        store.explorers.splice(Number(a('data-delpet')), 1); store.cur = 0; store.with = null; SNAPCUR = -1; save(); VIEWS.adults();
       }
     }
     else if (b.hasAttribute('data-refresh')) { freshCopy().then(function () { location.replace(HOME); }); }
@@ -2328,6 +2434,7 @@
     return getKV('passport');
   }).then(function (p) {
     migrate(p);
+    if (me()) { SNAP = snapOf(me()); SNAPCUR = store.cur; }
     setTimeout(tickTimer, 500);   // a timer that ran out while the app was closed is finished and counted
     var stop = params.get('stop');
     if (stop && stopById(stop)) {

@@ -902,3 +902,53 @@ button.g-bubble.g-more { display: block; width: 100%; text-align: left; font: in
 .g-km-tabs .g-topic.on { background: var(--forest); color: #fff; border-color: var(--forest); }
 .g-km-tabs .g-topic.on .gi { color: var(--sun); }
 .g-app[data-tier="k2"] .g-topic span { display: none; }
+
+/* Round 17 (Dec 16 2026): the tab bar and top bar always fit the screen, even with the phone's text made bigger
+   (Sanjeev: "unable to see plan, me tabs in mobile"); before, big text pushed Cards and Me off the right edge */
+.g-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.g-tabs:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.g-tab { min-width: 0; font-size: min(.78rem, 3.4vw); }
+.g-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-tab .gi { width: min(1.7em, 7vw); height: min(1.7em, 7vw); }
+.g-tab.on .gi { width: min(3.4em, 11vw); height: min(1.5em, 6.5vw); }
+.g-scanbtn { width: min(68px, 18vw); height: min(68px, 18vw); }
+.g-scanbtn .gi { width: min(2.1em, 9vw); height: min(2.1em, 9vw); }
+.g-topbar { min-width: 0; overflow: hidden; }
+.g-topbar > * { min-width: 0; flex-shrink: 1; }
+.g-who { min-width: 0; }
+.g-home, .g-clockpill, .g-who .g-pts { font-size: min(.95rem, 4vw); }
+.g-clockpill { font-size: min(1.05rem, 4.4vw); }
+@media (max-width: 22.5em) { .g-topbar .g-home span { display: none; } }   /* em: also kicks in when the phone's text is made bigger */
+.g-who { overflow: hidden; }
+@media (max-width: 300px) { .g-topbar { gap: .3rem; padding-left: .4rem; padding-right: .4rem; } .g-clockpill small { display: none; } }
+
+/* out together: who is with the player today */
+.g-along { display: inline-flex; align-items: center; margin-left: -.9rem; }
+.g-pet.mini { width: 26px; height: 26px; margin-left: -8px; box-shadow: 0 0 0 2px var(--cream); }
+.g-pet.mini .gi { width: 15px; height: 15px; }
+.g-along b { margin-left: .2rem; font-size: .8rem; color: var(--forest); }
+.g-together { margin: .6rem 0 1rem; padding: .7rem .9rem; border-radius: 20px; background: #fff; border: 2px solid var(--mist); }
+.g-together h2 { display: flex; align-items: center; gap: .4rem; margin: 0 0 .4rem; font-size: 1.05rem; color: var(--forest); }
+.g-together h2 .gi, .g-togetherpage .g-ask .gi { width: 1.5em; height: 1.5em; color: var(--leaf); }
+.g-together .g-pets { flex-wrap: wrap; }
+.g-together .g-small { margin: .4rem 0 0; }
+.g-pets { flex-wrap: wrap; justify-content: center; }
+.g-withbtn { position: relative; opacity: .55; }
+.g-withbtn.on { opacity: 1; border-color: var(--leaf); }
+.g-withbtn.lead { border-color: var(--forest); cursor: default; }
+.g-withtick { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--sun); color: var(--ink); box-shadow: 0 0 0 2px #fff; }
+.g-withtick .gi { width: 14px; height: 14px; stroke-width: 3; }
+.g-togetherpage .g-pets { margin: .8rem 0; gap: .7rem; }
+.g-togetherpage .g-petbtn .g-pet { width: 64px; height: 64px; }
+.g-togetherpage .g-petbtn .g-pet .gi { width: 38px; height: 38px; }
+.g-togetherpage .g-petbtn.add { width: 70px; height: 70px; }
+.g-togetherpage .g-ask { display: flex; align-items: center; gap: .4rem; }
+.g-together .g-pets { justify-content: flex-start; }
+.g-together.one { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.g-together.one h2 { margin: 0; }
+.g-app[data-tier="k2"] .g-together.one .g-btn span { display: none; }
+/* when space runs out, the "FSAA" word gives way first, never the points */
+.g-topbar .g-home { flex: 0 4 auto; overflow: hidden; }
+.g-topbar .g-home span { min-width: 0; overflow: hidden; text-overflow: clip; }
+.g-topbar .g-who { flex: 1 0 auto; overflow: visible; }
+.g-topbar .g-clockpill { flex: 0 1 auto; }
