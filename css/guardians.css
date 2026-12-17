@@ -1148,3 +1148,10 @@ button.g-bubble.g-more { display: block; width: 100%; text-align: left; font: in
 .g-quickp:hover, .g-quickp:focus-visible { border-color: var(--leaf); }
 .g-quickp:active { transform: scale(.97); }
 .g-first .g-ask { margin-bottom: .2rem; }
+
+/* "Are you sure?" card: the game's own, never the phone's pop-up (Round 26) */
+.g-confirm { position: fixed; left: 50%; bottom: calc(6rem + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(26rem, calc(100% - 2rem));
+  background: #fff; border-radius: 22px; padding: 1.1rem 1.1rem 1rem; box-shadow: 0 14px 44px rgba(0,0,0,.28); z-index: 60; animation: g-up .25s ease-out; }
+.g-confirm[hidden] { display: none; }
+.g-confirm p { margin: 0 0 .85rem; font-weight: 600; line-height: 1.4; }
+.g-confirm .g-row { display: flex; gap: .6rem; flex-wrap: wrap; }

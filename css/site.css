@@ -801,3 +801,13 @@ dialog .referrals p { margin: 0; }
 .addr h3 { margin: 0; }
 .addr .maplinks { margin: 0; flex: none; }
 .addr + .prose p { margin: 0 0 .7rem; }
+
+/* Volunteer: other ways to help as bubbles, with the email and phone right under them (Dec 16 2026) */
+.bubbles { list-style: none; padding: 0; margin: 1.2rem 0; display: flex; flex-wrap: wrap; gap: .65rem; }
+.bubbles li { background: #fff; border: 1.5px solid var(--sage); border-radius: 999px; padding: .55rem 1.15rem; line-height: 1.35;
+  color: var(--forest); box-shadow: 0 3px 10px rgba(30,60,40,.08); max-width: 100%; }
+.bubbles li:nth-child(4n+2) { background: #eef6ea; }
+.bubbles li:nth-child(4n+3) { background: #fff7dc; border-color: #e6c75a; }
+.bubbles li:nth-child(4n) { background: #eaf3f6; border-color: #9cc3cf; }
+.reachout { display: flex; flex-wrap: wrap; gap: .8rem; margin: 1.4rem 0 0; }
+.reachout .btn { text-transform: none; overflow-wrap: anywhere; }

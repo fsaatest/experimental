@@ -106,17 +106,27 @@ function openDialog(d) {
 //     A button or link on the card still does its own job. A link to #p1 (etc.) opens that card.
 var cardBox = makeDialog('sheet', 'Details'), cardInner = cardBox.querySelector('.pop-inner'), cardOpener = null;
 cardBox.addEventListener('close', function () { cardInner.innerHTML = ''; if (cardOpener && cardOpener.focus) cardOpener.focus(); });
+// A pop-up opened from inside another pop-up gets its own box on top; the one underneath is never changed, so closing the
+// top one goes back to exactly what launched it (Sanjeev, Dec 16 2026: "open the page in the popup window without modifying
+// the window contents that launched it").
+function stackedDialog(cls, label) {
+  var d = makeDialog(cls, label);
+  d.addEventListener('close', function () { setTimeout(function () { d.remove(); }, 0); });
+  return d;
+}
 function openCard(c) {
-  cardOpener = c;
+  var box = cardBox, inner = cardInner;
+  if (document.querySelector('dialog[open]')) { box = stackedDialog('sheet', 'Details'); inner = box.querySelector('.pop-inner'); }
+  else cardOpener = c;
   var h = c.querySelector('h3');
-  cardInner.innerHTML = (h ? '<h2>' + h.innerHTML + '</h2>' : '') + c.querySelector('.pop-content').innerHTML;
+  inner.innerHTML = (h ? '<h2>' + h.innerHTML + '</h2>' : '') + c.querySelector('.pop-content').innerHTML;
   var dir = c.querySelector('.maplinks');
-  if (dir) cardInner.insertAdjacentHTML('beforeend', dir.outerHTML);
+  if (dir && !inner.querySelector('.btn.dir')) inner.insertAdjacentHTML('beforeend', dir.outerHTML);   // its turn-sign, unless the pop-up has its own
   // copies don't get the fade-in-on-scroll, so show them now (the parking route folds were invisible in the pop-up)
-  cardInner.querySelectorAll('.reveal').forEach(function (x) { x.classList.add('in'); });
-  cardBox.setAttribute('aria-label', h ? h.textContent : 'Details');
-  openDialog(cardBox);
-  cardBox.scrollTop = 0;
+  inner.querySelectorAll('.reveal').forEach(function (x) { x.classList.add('in'); });
+  box.setAttribute('aria-label', h ? h.textContent : 'Details');
+  openDialog(box);
+  box.scrollTop = 0;
 }
 document.addEventListener('click', function (e) {
   var c = e.target.closest && e.target.closest('[data-pop]');
@@ -133,8 +143,8 @@ fromHash();
 // 3c. Links. Any link to another website opens in a new tab. A link inside a card or a pop-up that goes to another
 //     page of this site opens that page in a pop-up in the same window (with a button to go to the full page).
 (function () {
-  var pageBox = makeDialog('sheet page', 'Page'), inner = pageBox.querySelector('.pop-inner');
-  pageBox.addEventListener('close', function () { inner.innerHTML = ''; });
+  var pageBox = makeDialog('sheet page', 'Page'), pageInner = pageBox.querySelector('.pop-inner');
+  pageBox.addEventListener('close', function () { pageInner.innerHTML = ''; });
   function external(a) { return a.hostname && a.hostname !== location.hostname && /^https?:$/.test(a.protocol); }
   document.querySelectorAll('main a[href], footer a[href]').forEach(function (a) {
     if (external(a)) { a.target = '_blank'; a.rel = 'noopener'; }
@@ -152,8 +162,10 @@ fromHash();
       return;
     }
     e.preventDefault();
+    var box = pageBox, inner = pageInner;
+    if (document.querySelector('dialog[open]')) { box = stackedDialog('sheet page', 'Page'); inner = box.querySelector('.pop-inner'); }   // on top, never replacing what launched it
     inner.innerHTML = '<p class="loading">Loading…</p>';
-    openDialog(pageBox);
+    openDialog(box);
     fetch(a.href).then(function (r) { if (!r.ok) throw r; return r.text(); }).then(function (t) {
       var doc = new DOMParser().parseFromString(t, 'text/html'), main = doc.querySelector('main');
       if (!main) throw 0;
@@ -162,7 +174,7 @@ fromHash();
       inner.querySelectorAll('a[href]').forEach(function (x) { if (external(x)) { x.target = '_blank'; x.rel = 'noopener'; } });
       inner.querySelectorAll('.reveal').forEach(function (x) { x.classList.add('in'); });
       var t2 = a.hash && inner.querySelector(a.hash.replace(/([^\w#-])/g, '\\$1'));
-      if (t2) { t2.scrollIntoView(); if (t2.hasAttribute('data-pop')) openCard(t2); } else pageBox.scrollTop = 0;
+      if (t2) { t2.scrollIntoView(); if (t2.hasAttribute('data-pop')) openCard(t2); } else box.scrollTop = 0;
     }).catch(function () { location.href = a.href; });
   });
 })();

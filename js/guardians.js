@@ -824,6 +824,7 @@
     var st = history.state, sp = pathOf(st);
     BACKF = st && navKey(st) === navKey({ v: name, a: arg }) && sp.length ? sp[sp.length - 1] : null;
     NOWV = { v: name, a: arg };
+    hideAsk();   // a question about the last screen goes with it
     if (QUIZV.indexOf(name) < 0 && name !== 'welcome') HERE = NOWV;
     var onMap = name === 'home' || name === 'scan';
     if (!onMap) closeSheet();   // a pop-up left open behind a game would be out of date when you come back
@@ -1183,6 +1184,20 @@
     s.hidden = false; hopOnTap(s);
   }
   function closeSheet() { var s = document.getElementById('g-sheet'); if (s && !s.hidden) { s.hidden = true; s.innerHTML = ''; } }
+  // "Are you sure?" as a card in the game, never the phone's own pop-up (Sanjeev, Dec 16 2026: "there are modal dialogues which
+  // appear on stopping a plan, can it be not modal or system popup and just same web based popup"). Nothing happens until Yes.
+  var ASKFN = null;
+  function ask(text, ic, yes, fn) {
+    var el = document.getElementById('g-confirm');
+    if (!el) { el = document.createElement('div'); el.id = 'g-confirm'; el.className = 'g-confirm'; el.setAttribute('role', 'alertdialog'); app.appendChild(el); }
+    ASKFN = fn;
+    el.innerHTML = '<p>' + esc(text) + '</p><div class="g-row">' + btn('sun small', ic, yes, 'data-askyes') + btn('light small', 'close', 'Not now', 'data-askno') + '</div>';
+    el.setAttribute('aria-label', text);
+    el.hidden = false;
+    el.querySelector('[data-askno]').focus();
+  }
+  function hideAsk() { var el = document.getElementById('g-confirm'); ASKFN = null; if (el) { el.hidden = true; el.innerHTML = ''; } }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ASKFN) hideAsk(); });
   function dirLink(p, label) {
     return dirBtn(p, label);
   }
@@ -1808,10 +1823,13 @@
     if (store.explorers.filter(function (e) { return e.age; }).length > 1) { if (w.indexOf(store.cur) < 0) w.push(store.cur); if (w.indexOf(i) < 0) w.push(i); setTogether(w); }
     save();
   }
-  function removePerson(i) {
+  function removePerson(i, sure) {   // false: it asked first, and does it after Yes
     var e = store.explorers[i];
     if (!e || people().length < 2) return;
-    if (points(e) > 0 && !confirm('Remove ' + nameOf(e) + ' and their stamps, cards and visits from this phone?')) return;
+    if (points(e) > 0 && !sure) {
+      ask('Remove ' + nameOf(e) + ' and their stamps, cards and visits from this phone?', 'trash', 'Remove', function () { removePerson(i, true); VIEWS.people(NOWV.a); });
+      return false;
+    }
     var w = together().filter(function (j) { return j !== i; }).map(function (j) { return j > i ? j - 1 : j; });
     store.explorers.splice(i, 1);
     store.cur = store.cur === i ? 0 : store.cur > i ? store.cur - 1 : store.cur;
@@ -2404,7 +2422,7 @@
         '<p class="g-small g-center">Share opens your phone\'s menu (Instagram, Facebook, messages). The caption with @' + esc(DATA.instagram) + ' is copied for you to paste. Nothing is uploaded by this app.</p>';
       view.querySelector('[data-pshare]').addEventListener('click', function () { sharePhoto(p.blob); });
       view.querySelector('[data-psave]').addEventListener('click', function () { savePhoto(p.blob, 'forest-guardians-' + p.id + '.jpg'); });
-      view.querySelector('[data-pdel]').addEventListener('click', function () { if (confirm('Delete this photo?')) delPhoto(p.id).then(function () { go('memory'); }); });
+      view.querySelector('[data-pdel]').addEventListener('click', function () { ask('Delete this photo?', 'trash', 'Delete', function () { delPhoto(p.id).then(function () { go('memory'); }); }); });
     });
   };
   function sharePhoto(blob) {
@@ -2597,6 +2615,7 @@
     var b = e.target.closest('button, [data-go], [data-qsheet]');
     if (!b || !app.contains(b) && !b.closest('#g-cam')) return;
     touchVisit();   // any tap means someone is still using the app
+    if (b.hasAttribute('data-askyes') || b.hasAttribute('data-askno')) { var af = b.hasAttribute('data-askyes') ? ASKFN : null; hideAsk(); if (af) af(); return; }
     if (b.hasAttribute('data-installclose')) { var ib = document.querySelector('.g-installbox'); if (ib && ib.open) ib.close(); if (b.hasAttribute('data-installlater') && window.FSAAInstallLater) window.FSAAInstallLater(); }
     if (b.hasAttribute('data-wdclose')) { var wdd = document.querySelector('.g-welldone'); if (wdd && wdd.open) wdd.close(); }
     var a = function (n) { return b.getAttribute(n); };
@@ -2622,7 +2641,7 @@
     else if (b.hasAttribute('data-forest')) { closeSheet(); goForest(a('data-forest'), true); }
     else if (b.hasAttribute('data-pickforest')) { var pf = a('data-pickforest'); forestTrip(me(), pf); me().forest = pf; save(); MV && (MV.fitted = false); VIEWS.quests(); }
     else if (b.hasAttribute('data-resumetrip')) { goForest(a('data-resumetrip')); go('home'); toast(activeQuest() ? activeQuest().name : 'Welcome back'); }
-    else if (b.hasAttribute('data-droptrip')) { if (confirm('Drop this trip? Your stamps and points stay.')) { delete me().trips[a('data-droptrip')]; save(); VIEWS.quests(); } }
+    else if (b.hasAttribute('data-droptrip')) { var dt = a('data-droptrip'); ask('Drop this trip? Your stamps and points stay.', 'cross', 'Drop trip', function () { delete me().trips[dt]; save(); VIEWS.quests(); }); }
     else if (b.hasAttribute('data-back')) goBack();
     else if (b.hasAttribute('data-topic')) { var sc = b.closest('.g-sc'); if (sc) knowTopic(sc, a('data-topic')); }
     else if (b.hasAttribute('data-topicclose')) { var sc2 = b.closest('.g-sc'); if (sc2) knowTopic(sc2, null); }
@@ -2631,7 +2650,7 @@
     else if (b.hasAttribute('data-spotgroup')) VIEWS.spot(a('data-spotgroup'));
     else if (b.hasAttribute('data-spotsp')) go('spotted', a('data-spotsp'));
     else if (b.hasAttribute('data-saw')) sawIt(a('data-saw'));
-    else if (b.hasAttribute('data-stopq')) { if (confirm('Stop for today? Your stamps and points stay.')) { var xs = me(); delete xs.quest; delete xs.plan; save(); closeSheet(); go('home'); } }
+    else if (b.hasAttribute('data-stopq')) { closeSheet(); ask('Stop for today? Your stamps and points stay.', 'cross', 'Stop', function () { var xs = me(); delete xs.quest; delete xs.plan; save(); go('home'); }); }
     else if (b.hasAttribute('data-mdone')) { var pq = planToday(); if (pq) { pq.done[a('data-mdone')] = true; save(); questSheet(); drawTop(); } }
     else if (b.hasAttribute('data-brag')) shareBrag(a('data-brag'));
     else if (b.hasAttribute('data-go')) go(a('data-go'), a('data-arg'));
@@ -2666,7 +2685,7 @@
       var sc = view.scrollTop; (VIEWS[NOWV.v] || VIEWS.me)(NOWV.a); view.scrollTop = sc;
     }
     else if (b.hasAttribute('data-addp')) { addPerson(a('data-addp')); VIEWS.people(NOWV.v === 'welcome' ? NOWV.a || 'setup' : NOWV.a); }
-    else if (b.hasAttribute('data-delp')) { removePerson(Number(a('data-delp'))); VIEWS.people(NOWV.a); }
+    else if (b.hasAttribute('data-delp')) { if (removePerson(Number(a('data-delp'))) !== false) VIEWS.people(NOWV.a); }
     else if (b.hasAttribute('data-quick')) { addPerson(a('data-quick')); store.askd = today(); save(); go('home'); }   // first run, on your own: straight to the map
     else if (b.hasAttribute('data-familyfirst')) VIEWS.people('family');   // first run with family or a pet: the full group screen
     else if (b.hasAttribute('data-peoplego')) { store.askd = today(); var wg = together(); setTogether(wg.length > 1 ? wg : []); save(); go('home'); }
@@ -2698,18 +2717,19 @@
     else if (b.hasAttribute('data-showp')) { var sp1 = parking(a('data-showp')); if (sp1) { GPS.follow = false; locBtn(); centreOn(toXY(sp1.lat, sp1.lng), Math.max(MV.z, 1)); } }
     else if (b.hasAttribute('data-setage')) { me().age = a('data-setage'); save(); drawTabs(''); VIEWS.adults(); }
     else if (b.hasAttribute('data-delpet')) {
-      if (confirm('Remove this explorer and their stamps, cards and visits from this phone?')) {
-        store.explorers.splice(Number(a('data-delpet')), 1); store.cur = 0; store.with = null; SNAPCUR = -1; save(); VIEWS.adults();
-      }
+      var dpi = Number(a('data-delpet'));
+      ask('Remove this explorer and their stamps, cards and visits from this phone?', 'trash', 'Remove', function () {
+        store.explorers.splice(dpi, 1); store.cur = 0; store.with = null; SNAPCUR = -1; save(); VIEWS.adults();
+      });
     }
     else if (b.hasAttribute('data-refresh')) { freshCopy().then(function () { location.replace(HOME); }); }
     else if (b.hasAttribute('data-resetme')) {
-      if (confirm('Start over? This explorer\'s stamps, cards, quizzes, points and visits are cleared. Photos stay in the Memory Book.')) {
+      ask('Start over? This explorer\'s stamps, cards, quizzes, points and visits are cleared. Photos stay in the Memory Book.', 'back', 'Start over', function () {
         store.explorers[store.cur] = newExplorer(me().pet); save().then(function () { toast('Starting fresh'); go('home'); });
-      }
+      });
     }
     else if (b.hasAttribute('data-eraseall')) {
-      if (confirm('Erase everything? All explorers, stamps, cards, visits and photos on this phone are deleted. This cannot be undone.')) eraseAll();
+      ask('Erase everything? All explorers, stamps, cards, visits and photos on this phone are deleted. This cannot be undone.', 'trash', 'Erase all', eraseAll);
     }
     else if (b.hasAttribute('data-copy')) {
       var v = a('data-copy');
