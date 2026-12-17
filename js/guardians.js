@@ -422,6 +422,13 @@
         '<ellipse cx="136" cy="138" rx="7" ry="5" fill="#a24a22"/><ellipse cx="160" cy="138" rx="7" ry="5" fill="#a24a22"/></g>';
     }
   };
+  // Every other nature card has its own character too (critters.js; Sanjeev, Dec 16 2026)
+  var CRITTERS = window.FSAACritters || {};
+  function critterSVG(sp) {
+    var c = CRITTERS[sp.id];
+    return c ? '<svg class="gd gc ' + c.k + '" viewBox="0 0 200 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + esc(sp.name) + '">' +
+      '<g class="gd-bob">' + c.a(SEASON) + '</g></svg>' : '';
+  }
   function guardianSVG(id, cls) {
     return '<svg class="gd gd-' + id + ' ' + (cls || '') + '" viewBox="0 0 200 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' +
       esc((stopById(id) || {}).name || id) + '"><g class="gd-bob">' + (ART[id] ? ART[id](SEASON) : '') + '</g></svg>';
@@ -1847,7 +1854,7 @@
     var seen = !!me().cards[sp.id], g = STOPS.filter(function (s) { return s.taxon === sp.id; })[0];
     return '<section class="g-sc" data-id="' + sp.id + '" aria-label="' + esc(sp.name) + '">' +
       '<img class="g-sc-photo" src="' + BASE + sp.photo + '" alt="' + esc(sp.name) + '"' + (i > 1 ? ' loading="lazy"' : '') + ' draggable="false">' +
-      (g ? '<div class="g-sc-gd">' + guardianSVG(g.id) + '</div>' : '') +
+      (g ? '<div class="g-sc-gd">' + guardianSVG(g.id) + '</div>' : CRITTERS[sp.id] ? '<div class="g-sc-gd">' + critterSVG(sp) + '</div>' : '') +
       '<div class="g-sc-bottom"><div class="g-sc-rail">' +
       '<button type="button" class="g-sc-btn seen' + (seen ? ' on' : '') + '" data-seen="' + sp.id + '" aria-pressed="' + seen + '">' + icon('check') + '<span>' + (seen ? 'Seen!' : 'Seen it') + '</span></button>' +
       '<button type="button" class="g-sc-btn" data-quiz="' + sp.id + '">' + icon('quiz') + '<span>Quiz</span></button></div>' +
