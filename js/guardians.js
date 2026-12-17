@@ -268,7 +268,7 @@
   function wellRing(sc, from, cls) {   // the ring, drawn with CSS; it fills from "from" to "sc"
     return '<span class="g-wring ' + (cls || '') + '" style="--p:' + (from === undefined ? sc : from) + '" data-to="' + sc + '" role="img" aria-label="Forest wellness ' + sc + ' out of 100"><b>' + sc + '</b></span>';
   }
-  function fillRings(root) { setTimeout(function () { (root || document).querySelectorAll('.g-wring[data-to]').forEach(function (r) { r.style.setProperty('--p', r.getAttribute('data-to')); }); }, 60); }
+  function fillRings(root) { setTimeout(function () { (root || document).querySelectorAll('.g-wring[data-to]').forEach(function (r) { r.style.setProperty('--wp', r.getAttribute('data-to')); }); }, 60); }
   var CHEERS = ['You took care of yourself today', 'Good on you for making time for the forest', 'Well done, forest friend', 'Nice work taking a forest break'];
   function visitDone(h, secs) {   // a finished visit: a thank-you, the ring growing, and the next small goal
     var x = me(), w = wellness(x), from = Math.min(h.w0 || 0, w.s), mins = Math.round(secs / 60), t = T();
@@ -305,7 +305,7 @@
     adult: { words: 2, tabs: ALLTABS, courses: 3, missions: ['bath', 'spot', 'litter'], pick: 1, groups: 1, sit: [1, 5, 15], spotMax: 99, science: 1, open: 1 }
   };
   TIERS.dog = TIERS.k2;   // a dog's own page is the simplest one: the map and its walks
-  var DOG = ['dog', 'Dog', 'paw'];
+  var DOG = ['dog', 'Pet', 'paw'];   // kept as 'dog' inside saved passports; shown as Pet (Sanjeev, Dec 16 2026: "pet not just dog")
   function T() { return TIERS[(me() || {}).age] || TIERS.g68; }
   function autoMissions() {
     var x = me(), t = T(), ok = function (id) { return !!actById(id); };
@@ -621,7 +621,7 @@
     var art = avArt(avOf(x), x.age === 'dog');
     return '<span class="g-pet ' + (avOf(x)[0] !== 'p' ? 'char ' : '') + (cls || '') + '" style="--pet:' + art[0] + '">' + art[1] + '</span>';
   }
-  var AGE_NAME = { k2: 'K–2', g35: 'Grade 3–5', g68: 'Grade 6–8', adult: 'Grown-up', dog: 'Dog' };
+  var AGE_NAME = { k2: 'K–2', g35: 'Grade 3–5', g68: 'Grade 6–8', adult: 'Grown-up', dog: 'Pet' };
   function nameOf(x) {   // the name the family typed, else the age group ("Grown-up 2" when there are two)
     if (x.name) return x.name;
     var same = store.explorers.filter(function (e) { return e.age === x.age && !e.name; });
@@ -1407,7 +1407,7 @@
       (mine ? '<p class="g-center g-small">' + icon('check') + ' This is your plan now. Change the missions, then tap ' + (picking ? '"Save my plan"' : '"Back to the map"') + '.</p>' : '') +
       (missions ? '<h3 class="g-h3">' + icon('star') + ' Missions <small>optional</small></h3>' + missions : '') +
       (people().length > 1 ? '<section class="g-together plan"><h2>' + icon('group') + (t.words ? ' Who\'s coming?' : '') + '</h2><div class="g-pets">' + togetherRow() + '</div>' +
-        (t.words ? '<p class="g-small">Everyone ticked gets the Guardians, cards, points and kilometres from this plan.</p>' : '') + '</section>' : '') +
+        (t.words ? '<p class="g-small">Everyone ticked gets the Guardians, cards, points and kilometres from this plan (a pet gets the walk and forest time).</p>' : '') + '</section>' : '') +
       '<div class="g-actions">' + btn('big', mine ? (picking ? 'check' : 'map') : 'flag', mine ? (picking ? 'Save my plan' : 'Back to the map') : 'Let\'s go', 'data-startplan="' + sa + '"') +
       dirLink(go, 'Directions to ' + (go.where || go.name)) + '</div>';
   };
@@ -1548,6 +1548,7 @@
 
   // ------------------------------------------------------------------ me: level, points, walks, quests, badges, and a brag card to share
   function totalWalk(x) { return Object.keys(x.walk).reduce(function (a, k) { return a + x.walk[k]; }, 0); }
+  function isForestBadge(b) { return b[0] === 'tree' && FORESTS.some(function (f) { return f.short === b[1]; }); }
   function badges(x) {
     var km1 = totalWalk(x) / 1000, nq = Object.keys(x.qdone), right = Object.keys(x.quiz).filter(function (k) { return x.quiz[k]; }).length, nc = Object.keys(x.cards).length;
     var list = [['diary', 'First visit', x.visits.length >= 1]];
@@ -1575,13 +1576,13 @@
       return '<li class="g-slot' + (f ? ' found' : '') + '">' + guardianSVG(s1.id) + '<span class="g-slot-name">' + (f ? esc(s1.name) : '?') + '</span>' +
         '<span class="g-seasons" aria-label="Seasons found">' + marks + '</span>' + (f ? '<span class="g-tick">' + icon('check') + '</span>' : '') + '</li>';
     }).join('');
-    var bs = badges(x), got = bs.filter(function (b) { return b[2]; }), show1 = ME_ALL ? bs : got.concat(bs.filter(function (b) { return !b[2]; }).slice(0, 3));
+    var bs = badges(x), got = bs.filter(function (b) { return b[2]; }), show1 = ME_ALL ? bs : got.concat(bs.filter(function (b) { return !b[2] && isForestBadge(b); }), bs.filter(function (b) { return !b[2] && !isForestBadge(b); }).slice(0, 3));   // every forest, then the next 3 others
     view.innerHTML = '<div class="g-pets g-center">' + pets + '</div>' +
       (store.explorers.length > 1 ?
         '<section class="g-together">' + '<h2>' + icon('group') + (t.words ? ' With you' : '') + '</h2><div class="g-pets">' + togetherRow(true) + '</div>' +
-        (t.words ? '<p class="g-small">Everyone ticked gets what you find together. Dogs get the walk and the forest time.</p>' : '') +
+        (t.words ? '<p class="g-small">Everyone ticked gets what you find together. Pets get the walk and the forest time.</p>' : '') +
         '<div class="g-row">' + btn('light small', 'group', 'Edit', 'data-go="people"') + btn('light small', 'diary', 'Report', 'data-go="report"') + '</div></section>' :
-        '<section class="g-together one">' + '<h2>' + icon('group') + (t.words ? ' Out with family or a dog?' : '') + '</h2>' + btn('light small', 'plus', 'Add someone', 'data-go="people"') + '</section>') +
+        '<section class="g-together one">' + '<h2>' + icon('group') + (t.words ? ' Out with family or a pet?' : '') + '</h2>' + btn('light small', 'plus', 'Add someone', 'data-go="people"') + '</section>') +
       '<section class="g-mehero"><div class="g-lvring" style="--pct:' + lv.pct + '">' + icon('lv' + lv.n) + '</div>' +
       '<div><p class="g-lvname">' + lv.name + '</p><p class="g-bigpts">' + icon('star') + '<b>' + p + '</b></p>' +
       (t.words ? '<p class="g-small">' + (lv.next !== null ? (lv.next - p) + ' more points to ' + LEVELS[lv.n + 1][1] : 'Top level!') + '</p>' : '') + '</div></section>' +
@@ -1703,6 +1704,7 @@
   var INSTALL_ASKED = false;
   function maybeInstall() {
     if (INSTALL_ASKED || !canInstall() || (window.FSAAInstallSnoozed && window.FSAAInstallSnoozed())) return;
+    if (!store.explorers.length || !points(me())) return;   // not during the first steps: after the first find, when "keeps your passport safe" means something
     setTimeout(function () {
       if (INSTALL_ASKED || mapwrap.hidden || !store.explorers.length || document.querySelector('dialog[open]') || !document.getElementById('g-sheet').hidden) return;
       INSTALL_ASKED = true;
@@ -1720,13 +1722,23 @@
   // (Sanjeev, Dec 16 2026: "make it really trivial to set up"). Tap Grown-up, K–2, Grade 3–5, Grade 6–8 or Dog once per person; each gets a
   // picture straight away; a name is optional. Ticked people are out together: whatever the player finds counts for all of them.
   var SETUP = { add: false };
-  var ADD_CHOICES = [['adult', 'Grown-up', 'lv5'], ['k2', 'K–2', 'lv1'], ['g35', 'Grade 3–5', 'lv2'], ['g68', 'Grade 6–8', 'lv3'], ['dog', 'Dog', 'paw']];
+  var ADD_CHOICES = [['adult', 'Grown-up', 'lv5'], ['k2', 'K–2', 'lv1'], ['g35', 'Grade 3–5', 'lv2'], ['g68', 'Grade 6–8', 'lv3'], ['dog', 'Pet', 'paw']];
   function people() { return store.explorers.filter(function (e) { return e.age; }); }
   VIEWS.welcome = function (mode) { VIEWS.people(mode || 'setup'); };
   VIEWS.addpet = function () { VIEWS.people(); };
   VIEWS.together = function () { VIEWS.people(); };
   VIEWS.people = function (mode) {
     var ps = people(), w = together(), many = ps.length > 1, first = mode === 'setup';
+    if (first && !ps.length) {   // the very first screen: one tap and you're playing (Sanjeev, Dec 16 2026: "onboarding is just too many steps")
+      view.innerHTML = '<div class="g-welcometop">' + siteLink() + '</div><section class="g-welcome g-people g-first">' +
+        '<div class="g-welcomeart">' + guardianSVG(STOPS[0].id) + guardianSVG(STOPS[STOPS.length - 1].id) + '</div><h2 class="g-title">Forest Guardians</h2>' +
+        '<p class="g-ask">Who\'s playing?</p><div class="g-quick">' + ADD_CHOICES.filter(function (c) { return c[0] !== 'dog'; }).map(function (c) {
+          return '<button type="button" class="g-quickp" data-quick="' + c[0] + '">' + icon(c[2]) + '<span>' + c[1] + '</span></button>';
+        }).join('') + '</div>' +
+        '<div class="g-actions">' + btn('light', 'group', 'Add others', 'data-familyfirst') + '</div></section>';
+      hopOnTap(view);
+      return;
+    }
     var rows = store.explorers.map(function (e, i) {
       if (!e.age) return '';
       var lead = i === store.cur, on = lead || w.indexOf(i) >= 0;
@@ -1749,7 +1761,7 @@
       (full ? '' : '<p class="g-small g-center">' + (ps.length ? 'Add someone:' : 'Tap once for each person:') + '</p><div class="g-addrow">' + ADD_CHOICES.map(function (c) {
         return '<button type="button" class="g-addp" data-addp="' + c[0] + '">' + icon(c[2]) + '<span>' + c[1] + '</span></button>';
       }).join('') + '</div>') +
-      (ps.length ? '<p class="g-small g-center">' + (many ? 'Everyone ticked gets what you find together. A dog gets the walk and the forest time. ' : '') +
+      (ps.length ? '<p class="g-small g-center">' + (many ? 'Everyone ticked gets what you find together. A pet gets the walk and the forest time. ' : '') +
         'Names and photos are optional and stay on this phone.</p>' : '') + '</section>';
   };
   function addPerson(age) {
@@ -2106,6 +2118,18 @@
     var i = Math.round(view.scrollTop / (view.clientHeight || 1));
     view.querySelectorAll('.g-sc').forEach(function (sc, k) { sc.classList.toggle('live', k === i); });
   }
+  document.addEventListener('keydown', function (e) {   // arrow keys, Page Up/Down and space move through the cards (Sanjeev: "arrow up and down dont work with cards")
+    if (!view.classList.contains('g-feedmode') || e.altKey || e.ctrlKey || e.metaKey) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable) || document.querySelector('dialog[open]')) return;
+    if (tg && tg.closest && tg.closest('.g-sc-sheet:not([hidden])')) return;   // reading a Know more sheet: the keys scroll the sheet
+    var k = e.key, dir = k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey) ? 1 : k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey) ? -1 : 0;
+    if (k === 'Home' || k === 'End') dir = k === 'Home' ? -1e4 : 1e4;
+    if (!dir || (k === ' ' && tag === 'BUTTON')) return;
+    e.preventDefault();
+    var n = view.querySelectorAll('.g-sc').length, i = Math.round(view.scrollTop / (view.clientHeight || 1)), to = Math.max(0, Math.min(n - 1, i + dir));
+    view.scrollTo({ top: to * view.clientHeight, behavior: LESS_MOTION ? 'auto' : 'smooth' });
+  });
   var ROAM_T = null;
   window.addEventListener('resize', function () { clearTimeout(ROAM_T); ROAM_T = setTimeout(fitRoam, 200); });
   VIEWS.cards = function () { feed(null); };
@@ -2371,14 +2395,20 @@
   };
 
   // ------------------------------------------------------------------ grown-ups' corner, behind a press-and-hold lock
+  var QUIET_UNTIL = 0;   // right after the lock opens, the lifting finger's tap is ignored
+  window.addEventListener('click', function (e) { if (Date.now() < QUIET_UNTIL) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   VIEWS.grownups = function () {
     if (T().open) return VIEWS.adults();
     view.innerHTML = '<h2 class="g-title">' + icon('lock') + ' Grown-ups</h2><p class="g-center">Press and hold the button for 3 seconds.</p>' +
       '<div class="g-timer"><button type="button" class="g-ring g-hold" id="g-hold">' + icon('lock') + '</button></div>' +
       '<div class="g-actions">' + btn('light', 'back', 'Back', 'data-go="me"') + '</div>';
     var b = document.getElementById('g-hold'), t = null;
-    function start(e) { e.preventDefault(); b.classList.add('run'); b.style.setProperty('--secs', '3s'); t = setTimeout(function () { go('adults', null, false); }, 3000); }
-    function stop() { clearTimeout(t); b.classList.remove('run'); }
+    function start(e) {
+      e.preventDefault(); if (t) return;
+      b.classList.add('run'); b.style.setProperty('--secs', '3s');
+      t = setTimeout(function () { t = null; QUIET_UNTIL = Date.now() + 900; go('adults', null, false); }, 3000);   // the finger lifting must not tap a link on the next screen
+    }
+    function stop() { clearTimeout(t); t = null; b.classList.remove('run'); }
     b.addEventListener('pointerdown', start);
     b.addEventListener('pointerup', stop); b.addEventListener('pointerleave', stop); b.addEventListener('pointercancel', stop);
     b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -2603,6 +2633,8 @@
     }
     else if (b.hasAttribute('data-addp')) { addPerson(a('data-addp')); VIEWS.people(NOWV.v === 'welcome' ? NOWV.a || 'setup' : NOWV.a); }
     else if (b.hasAttribute('data-delp')) { removePerson(Number(a('data-delp'))); VIEWS.people(NOWV.a); }
+    else if (b.hasAttribute('data-quick')) { addPerson(a('data-quick')); store.askd = today(); save(); go('home'); }   // first run, on your own: straight to the map
+    else if (b.hasAttribute('data-familyfirst')) VIEWS.people('family');   // first run with family or a pet: the full group screen
     else if (b.hasAttribute('data-peoplego')) { store.askd = today(); var wg = together(); setTogether(wg.length > 1 ? wg : []); save(); go('home'); }
     else if (b.hasAttribute('data-av')) {
       var xa = store.explorers[Number(a('data-for'))];

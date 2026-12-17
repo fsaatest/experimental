@@ -300,7 +300,8 @@
 .g-explorers li { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; background: #fff; border-radius: 14px; padding: .5rem .7rem; }
 .g-explorers li > span:not(.g-pet) { flex: 1; font-size: .95rem; }
 .g-hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.g-hold.run { animation: g-ring var(--secs) linear forwards; }
+.g-hold { --p: 0%; }
+.g-hold.run { animation: g-ring var(--secs) linear reverse forwards; }   /* fills up while you hold */
 .g-slot .g-seasons i { width: 9px; height: 9px; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -771,9 +772,9 @@ body:has(.g-shell) .g-toast { top: calc(8.2rem + env(safe-area-inset-top)); }
 .g-zoomx .gi { width: 1.5rem; height: 1.5rem; }
 
 /* Forest wellness ring and the thank-you after a visit (Dec 12 2026) */
-@property --p { syntax: '<number>'; inherits: false; initial-value: 0; }
-.g-wring { --p: 0; flex: none; display: inline-grid; place-items: center; width: 4.2rem; height: 4.2rem; border-radius: 50%;
-  background: radial-gradient(closest-side, #fff 72%, transparent 73%), conic-gradient(var(--leaf) calc(var(--p) * 1%), var(--mist) 0); transition: --p 1.4s ease-out; }
+@property --wp { syntax: '<number>'; inherits: false; initial-value: 0; }   /* its own name: sharing --p with the timer ring stopped that ring filling */
+.g-wring { --wp: 0; flex: none; display: inline-grid; place-items: center; width: 4.2rem; height: 4.2rem; border-radius: 50%;
+  background: radial-gradient(closest-side, #fff 72%, transparent 73%), conic-gradient(var(--leaf) calc(var(--wp) * 1%), var(--mist) 0); transition: --wp 1.4s ease-out; }
 .g-wring b { font: 800 1.15rem var(--sans); color: var(--forest); }
 .g-wring.big { width: 8.5rem; height: 8.5rem; }
 .g-wring.big b { font-size: 2.3rem; }
@@ -1139,3 +1140,11 @@ button.g-bubble.g-more { display: block; width: 100%; text-align: left; font: in
 .g-ch.pop { position: absolute; right: -12px; bottom: 40%; width: 72%; max-width: 130px; animation: g-chpop .5s cubic-bezier(.3,1.6,.5,1) both, g-chbob 2.4s ease-in-out .5s infinite; z-index: 2; }
 @keyframes g-chpop { from { transform: scale(0) translateY(40%); opacity: 0 } to { transform: none; opacity: 1 } }
 @media (prefers-reduced-motion: reduce) { .g-sc-gd, .g-stage-gd, .g-ch, .gc .gc-seg { animation: none !important; } }
+/* ---- Round 25: the first screen is one tap (Who's playing?), with a smaller "Add others" for families and pets ---- */
+.g-quick { width: 100%; max-width: 26rem; display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; margin: .4rem 0 .6rem; }
+.g-quickp { min-height: 104px; display: grid; justify-items: center; align-content: center; gap: .35rem; border: 3px solid transparent; border-radius: 22px;
+  background: #fff; color: var(--forest); font: 800 1.15rem var(--sans); box-shadow: var(--shadow); cursor: pointer; padding: .5rem; }
+.g-quickp .gi { width: 44px; height: 44px; color: var(--leaf); }
+.g-quickp:hover, .g-quickp:focus-visible { border-color: var(--leaf); }
+.g-quickp:active { transform: scale(.97); }
+.g-first .g-ask { margin-bottom: .2rem; }
