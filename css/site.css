@@ -804,7 +804,7 @@ dialog .referrals p { margin: 0; }
 
 /* Volunteer: other ways to help as bubbles, with the email and phone right under them (Dec 16 2026) */
 .bubbles { list-style: none; padding: 0; margin: 1.2rem 0; display: flex; flex-wrap: wrap; gap: .65rem; }
-.bubbles li { background: #fff; border: 1.5px solid var(--sage); border-radius: 999px; padding: .55rem 1.15rem; line-height: 1.35;
+.bubbles li { background: #fff; border: 1.5px solid var(--sage); border-radius: 1.3rem; padding: .55rem 1.05rem; line-height: 1.35; font-size: .95rem;
   color: var(--forest); box-shadow: 0 3px 10px rgba(30,60,40,.08); max-width: 100%; }
 .bubbles li:nth-child(4n+2) { background: #eef6ea; }
 .bubbles li:nth-child(4n+3) { background: #fff7dc; border-color: #e6c75a; }
