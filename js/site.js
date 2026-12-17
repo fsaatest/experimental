@@ -369,32 +369,39 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
   offer();
 })();
 
-// 7. Home: refresh the three newest WordPress news posts live (the build's snapshot shows first, and stays if offline)
+// 7. Home: refresh the three newest posts of each FSAA WordPress blog live on every visit (News = stbarbebaker,
+//    Stories = friendsafforestation; Sanjeev, Dec 17 2026). The build's snapshot shows first, and stays if offline.
+//    WordPress.com answers with "no-store", so each visit gets the current posts; no scheduled job anywhere.
 (function () {
-  var box = document.querySelector('[data-wp]');
-  if (!box || !window.fetch) return;
-  // each card's own FSAA photo, used when a post has no picture or its picture will not load
-  var fall = [].map.call(box.querySelectorAll('img[data-fb]'), function (im) { return im.getAttribute('data-fb'); });
-  function guard() { box.querySelectorAll('img[data-fb]').forEach(function (im) { im.onerror = function () { im.onerror = null; im.src = im.getAttribute('data-fb'); }; if (im.complete && !im.naturalWidth && im.src) im.onerror(); }); }
-  guard();
-  var API = 'https://public-api.wordpress.com/rest/v1.1/sites/stbarbebaker.wordpress.com/posts/?number=3&fields=title,URL,date,excerpt,content,featured_image';
+  if (!window.fetch) return;
+  var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function txt(h) { var d = document.createElement('div'); d.innerHTML = h || ''; return (d.textContent || '').replace(/\s+/g, ' ').trim(); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  fetch(API).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-    if (!d || !d.posts || !d.posts.length) return;
-    box.innerHTML = d.posts.map(function (p, i) {
-      var img = p.featured_image || ((p.content || '').match(/<img[^>]+src="([^"]+)"/) || [])[1] || '';
-      img = img ? img.replace(/&amp;/g, '&').replace(/\?.*$/, '').replace(/^https?:\/\/stbarbebaker\.(?:files\.)?wordpress\.com\/(?:wp-content\/uploads\/)?/, 'https://i0.wp.com/stbarbebaker.wordpress.com/wp-content/uploads/') + '?w=640' : (fall[i] || '');   // via i0.wp.com (see tools/wordpress.py)
-      var ex = txt(p.excerpt).replace(/https?:\/\/\S+\s*/g, '').replace(/\s*(\[…\]|\[\.\.\.\]|…|Continue reading.*)$/, '…');
-      if (ex.length > 220) ex = ex.slice(0, 220).replace(/\s+\S*$/, '') + '…';
-      var day = (p.date || '').slice(0, 10), M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      var nice = day ? M[+day.slice(5, 7) - 1] + ' ' + (+day.slice(8, 10)) + ', ' + day.slice(0, 4) : '';
-      if (!/^https:\/\/stbarbebaker\.wordpress\.com\//.test(p.URL)) return '';
-      return '<li><a href="' + esc(p.URL) + '" target="_blank" rel="noopener"><img src="' + esc(img) + '" alt="" loading="lazy" data-fb="' + esc(fall[i] || '') + '">' +
-        '<span class="wpbody"><time datetime="' + day + '">' + nice + '</time><strong>' + esc(txt(p.title)) + '</strong><span class="wpex">' + esc(ex) + '</span></span></a></li>';
-    }).join('');
+  document.querySelectorAll('[data-wp]').forEach(function (box) {
+    var blog = box.getAttribute('data-wp');
+    if (!/^(stbarbebaker|friendsafforestation)\.wordpress\.com$/.test(blog)) return;
+    var name = blog.split('.')[0], home = 'https://' + blog + '/';
+    // each card's own FSAA photo, used when a post has no picture or its picture will not load
+    var fall = [].map.call(box.querySelectorAll('img[data-fb]'), function (im) { return im.getAttribute('data-fb'); });
+    function guard() { box.querySelectorAll('img[data-fb]').forEach(function (im) { im.onerror = function () { im.onerror = null; im.src = im.getAttribute('data-fb'); }; if (im.complete && !im.naturalWidth && im.src) im.onerror(); }); }
     guard();
-  }).catch(function () {});
+    var API = 'https://public-api.wordpress.com/rest/v1.1/sites/' + blog + '/posts/?number=3&fields=title,URL,date,excerpt,content,featured_image';
+    fetch(API, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      var posts = d && d.posts ? d.posts.filter(function (p) { return (p.URL || '').indexOf(home) === 0; }) : [];
+      if (!posts.length) return;
+      box.innerHTML = posts.map(function (p, i) {
+        var img = p.featured_image || ((p.content || '').match(/<img[^>]+src="([^"]+)"/) || [])[1] || '';
+        img = img ? img.replace(/&amp;/g, '&').replace(/\?.*$/, '').replace(new RegExp('^https?://' + name + '\\.(?:files\\.)?wordpress\\.com/(?:wp-content/uploads/)?'), 'https://i0.wp.com/' + name + '.wordpress.com/wp-content/uploads/') + '?w=640' : (fall[i] || '');   // via i0.wp.com (see tools/wordpress.py)
+        var ex = txt(p.excerpt).replace(/https?:\/\/\S+\s*/g, '').replace(/\s*(\[…\]|\[\.\.\.\]|…|Continue reading.*)$/, '…');
+        if (ex.length > 220) ex = ex.slice(0, 220).replace(/\s+\S*$/, '') + '…';
+        var day = (p.date || '').slice(0, 10);
+        var nice = day ? M[+day.slice(5, 7) - 1] + ' ' + (+day.slice(8, 10)) + ', ' + day.slice(0, 4) : '';
+        return '<li><a href="' + esc(p.URL) + '" target="_blank" rel="noopener"><img src="' + esc(img) + '" alt="" loading="lazy" data-fb="' + esc(fall[i] || '') + '">' +
+          '<span class="wpbody"><time datetime="' + day + '">' + nice + '</time><strong>' + esc(txt(p.title)) + '</strong><span class="wpex">' + esc(ex) + '</span></span></a></li>';
+      }).join('');
+      guard();
+    }).catch(function () {});
+  });
 })();
 
 // 8. Search. The header button opens a search box in a pop-up (the /search/ page has the same box). The browser

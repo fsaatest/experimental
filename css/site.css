@@ -718,7 +718,7 @@ body.has-install { padding-bottom: 11rem; }
   .goal .pbody { padding: .6rem .9rem .8rem; }
   .goal .pdesc { display: none; }
 }
-/* Home: the three newest WordPress news posts (Dec 10 2026) */
+/* Home: the three newest posts of each WordPress blog, News and Stories (Dec 10, Dec 17 2026) */
 .wpcards { list-style: none; padding: 0; margin: 1rem 0 1rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; }
 .wpcards a { display: flex; flex-direction: column; height: 100%; background: #fff; border-radius: 22px; overflow: hidden; box-shadow: var(--shadow); text-decoration: none; color: var(--ink); transition: transform .2s; }
 .wpcards a:hover { transform: translateY(-3px); }
@@ -728,6 +728,14 @@ body.has-install { padding-bottom: 11rem; }
 .wpbody strong { font: 600 1.1rem/1.3 var(--display); color: var(--forest); }
 .wpex { font-size: .92rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 @media (min-width: 900px) { .wpcards { grid-template-columns: repeat(3, 1fr); } }
+.wphead { display: flex; align-items: center; gap: .5rem; margin: 1.6rem 0 0; font-size: 1.2rem; }
+.wphead svg { width: 1.3rem; height: 1.3rem; color: var(--leaf, #3f7d4e); }
+/* phones: each blog is one sideways swipe row, so six cards don't make one long column (Dec 17 2026) */
+@media (max-width: 640px) {
+  .wpcards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: .8rem; margin-inline: -1rem; padding: .3rem 1rem 1rem; scroll-padding-inline: 1rem; scrollbar-width: none; }
+  .wpcards::-webkit-scrollbar { display: none; }
+  .wpcards li { flex: 0 0 84%; scroll-snap-align: start; }
+}
 
 /* ---- search (header button, pop-up and /search/ page) ---- */
 .searchbtn { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: var(--forest); background: var(--mist);
