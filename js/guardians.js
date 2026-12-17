@@ -52,7 +52,9 @@
   function allPhotos() { return DB ? req(os('photos', 'readonly').getAll()) : Promise.resolve([]); }
   function delPhoto(id) { return DB ? req(os('photos', 'readwrite').delete(id)) : Promise.resolve(); }
 
-  // ------------------------------------------------------------------ explorers: up to six people (and dogs) on one phone, each picked by a picture (no names)
+  // ------------------------------------------------------------------ explorers: up to six people (and dogs) on one phone, each with a picture
+  // and, if the family wants, a name and their own photo (Sanjeev, Dec 16 2026). Names and photos stay on this phone: they are never
+  // uploaded, never put on a share card, and never in the passport code.
   var PETS = [
     { c: '#2f7d4f', i: 'leaf' }, { c: '#c2562b', i: 'paw' }, { c: '#5a4fcf', i: 'feather' },
     { c: '#c94a7c', i: 'flower' }, { c: '#8a5a2b', i: 'acorn' }, { c: '#1f7fa3', i: 'drop' }
@@ -61,6 +63,8 @@
   var store = { v: 2, cur: 0, explorers: [] };
   function newExplorer(pet) { return fill({ pet: pet }); }
   function fill(x) {   // every record an explorer keeps (older passports get the new ones empty)
+    if (!x.id) x.id = Math.random().toString(36).slice(2, 10);   // stays the same when someone else is removed (the report uses it)
+    if (typeof x.name !== 'string') x.name = '';   // optional, typed by the family; stays on this phone, never on a share card
     ['found', 'plays', 'cards', 'quiz', 'qdone', 'adone', 'walk', 'snaps', 'qday', 'fvisit', 'spots', 'sits', 'wmin', 'ft', 'bseen', 'trips'].forEach(function (k) { if (!x[k] || typeof x[k] !== 'object') x[k] = {}; });
     if (!Array.isArray(x.visits)) x.visits = [];
     if (x.age === 'g69') x.age = 'g68'; else if (x.age === 'g10') x.age = 'adult';   // the five age groups became four
@@ -71,18 +75,25 @@
     return x;
   }
   function me() { return store.explorers[store.cur]; }
-  function save() { if (store.explorers.length) { checkMissions(); shareNow(); drawBar(); } return setKV('passport', store); }
+  function save() { if (store.explorers.length) { checkMissions(); shareNow(); logOuting(); drawBar(); } return setKV('passport', store); }
   function today() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function nowTime() { var d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function migrate(p) {   // the first demo kept one passport: { found: { stop: date } }
-    if (p && p.explorers && p.explorers.length) { store = p; store.explorers.forEach(fill); if (store.cur >= store.explorers.length) store.cur = 0; return; }
+    if (p && p.explorers && p.explorers.length) {
+      var older = p.explorers.some(function (e) { return !e.id; }) || !Array.isArray(p.outings);
+      store = p; store.explorers.forEach(fill); if (store.cur >= store.explorers.length) store.cur = 0;
+      if (!Array.isArray(store.outings)) store.outings = [];
+      if (store.with && store.with.d === today() && !store.askd) store.askd = today();   // older passports: today's group was already picked
+      if (older) setKV('passport', store);   // keep the new ids, so the report can tell people apart from now on
+      return;
+    }
     var x = newExplorer(0);
     if (p && p.found) Object.keys(p.found).forEach(function (id) {
       var d = p.found[id], s = seasonOfMonth(Number(String(d).slice(5, 7)) - 1);
       x.found[id] = {}; x.found[id][s] = d;
     });
-    store = { v: 2, cur: 0, explorers: [x] };
+    store = { v: 2, cur: 0, explorers: [x], outings: [] };
   }
 
   // ------------------------------------------------------------------ out together (Sanjeev, Dec 16 2026: "I may visit as a parent or self or with partner or with dog.
@@ -92,9 +103,9 @@
   var SHARE_DOG = ['walk', 'fvisit', 'sits', 'wmin', 'ft', 'bseen', 'visits'];
   var ADDUP = { plays: 1, walk: 1, snaps: 1, qday: 1, sits: 1, wmin: 1, ft: 1 };   // counters: the others get the difference added on
   var SNAP = null, SNAPCUR = -1;
-  function together() {   // everyone out today, the player included ([] when playing alone)
-    var w = store.with;
-    return w && w.d === today() ? w.ids.filter(function (i) { return store.explorers[i]; }) : [];
+  function together() {   // everyone out together, the player included ([] when playing alone). The group stays from day to day;
+    var w = store.with;      // the first time the game opens each day it asks "Who's coming today?" with last time's group ticked
+    return w ? w.ids.filter(function (i) { return store.explorers[i]; }) : [];
   }
   function along() { return together().filter(function (i) { return i !== store.cur; }); }
   function snapOf(x) { var o = {}; SHARE.forEach(function (k) { o[k] = x[k]; }); return JSON.stringify(o); }
@@ -143,15 +154,52 @@
     SNAP = snap; SNAPCUR = store.cur;
   }
   function setTogether(ids) { store.with = ids.length > 1 ? { d: today(), ids: ids } : null; }
+
+  // ------------------------------------------------------------------ outings: what each group did, for the report (Sanjeev, Dec 16 2026: "activities/points
+  // achieved together sorted by plans"). One line per day and plan: who was out, the points each person got, the Guardians, cards and missions.
+  var LASTP = {}, LASTC = {}, LASTS = {}, LASTA = {};
+  function foundIds(x) { return STOPS.filter(function (s1) { return foundNow(x, s1.id); }).map(function (s1) { return s1.id; }); }
+  function noteBase() {   // where everyone stands now, so the next save can tell what is new
+    store.explorers.forEach(function (y) { LASTP[y.id] = points(y); LASTC[y.id] = Object.keys(y.cards); LASTS[y.id] = foundIds(y); LASTA[y.id] = Object.keys(y.adone); });
+  }
+  function outingPlan() {   // [key, name, icon] of what the player is doing today
+    var x = me(), q = activeQuest(), pl = planToday(), fid = forestHere();
+    if (q) return ['q:' + (q.spot ? 'spot' : q.id), q.spot ? 'One Guardian and back' : q.name, q.spot ? 'pin' : 'route'];
+    if (pl || fid) { var f = forestById(fid || x.forest || curForest().id); return ['x:' + f.id, 'Explore ' + f.short, 'binoculars']; }
+    return ['home', 'Cards and quizzes', 'cards'];
+  }
+  function newIn(now, was) { return was ? now.filter(function (v) { return was.indexOf(v) < 0; }) : []; }
+  function logOuting() {
+    var x = me();
+    if (!x || !x.age) return;
+    var ids = together(); if (ids.indexOf(store.cur) < 0) ids = [store.cur];
+    var gains = {}, any = false, d = today();
+    ids.forEach(function (i) {
+      var y = store.explorers[i], p = points(y), was = LASTP[y.id];
+      if (was !== undefined && p > was) { gains[y.id] = p - was; any = true; }
+    });
+    var cs = newIn(Object.keys(x.cards), LASTC[x.id]), ss = newIn(foundIds(x), LASTS[x.id]),
+      as = newIn(Object.keys(x.adone), LASTA[x.id]).filter(function (k) { return k.indexOf(d + ':') === 0; }).map(function (k) { return k.slice(11); });
+    if (any || cs.length || ss.length || as.length) {
+      var pk = outingPlan(), key = d + '|' + pk[0], o = store.outings.filter(function (u) { return u.k === key; })[0];
+      if (!o) { o = { k: key, d: d, t: nowTime(), plan: pk[0], name: pk[1], ic: pk[2], who: [], g: {}, c: [], s: [], a: [] }; store.outings.unshift(o); store.outings = store.outings.slice(0, 300); }
+      ids.forEach(function (i) { var u = store.explorers[i].id; if (o.who.indexOf(u) < 0) o.who.push(u); });
+      Object.keys(gains).forEach(function (u) { o.g[u] = (o.g[u] || 0) + gains[u]; });
+      cs.forEach(function (v) { if (o.c.indexOf(v) < 0) o.c.push(v); });
+      ss.forEach(function (v) { if (o.s.indexOf(v) < 0) o.s.push(v); });
+      as.forEach(function (v) { if (o.a.indexOf(v) < 0) o.a.push(v); });
+    }
+    noteBase();
+  }
   function togetherRow(others) {   // tick who is out with you; the player is always ticked (others: leave the player and + out)
     var w = together();
     return store.explorers.map(function (e, i) {
       var lead = i === store.cur, on = lead || w.indexOf(i) >= 0;
       if (others && lead) return '';
       return '<button type="button" class="g-petbtn g-withbtn' + (on ? ' on' : '') + (lead ? ' lead' : '') + '"' +
-        (lead ? ' aria-disabled="true" aria-label="You"' : ' data-with="' + i + '" aria-pressed="' + on + '" aria-label="' + (e.age === 'dog' ? 'Dog ' : 'Explorer ') + (i + 1) + '"') + '>' +
+        (lead ? ' aria-disabled="true" aria-label="' + esc(nameOf(e)) + ' (playing)"' : ' data-with="' + i + '" aria-pressed="' + on + '" aria-label="' + esc(nameOf(e)) + '"') + '>' +
         petBadge(e) + (on ? '<i class="g-withtick">' + icon('check') + '</i>' : '') + '</button>';
-    }).join('') + (!others && store.explorers.length < MAX_EXPLORERS ? '<button type="button" class="g-petbtn add" data-go="addpet" aria-label="Add someone">' + icon('plus') + '</button>' : '');
+    }).join('') + (!others && store.explorers.length < MAX_EXPLORERS ? '<button type="button" class="g-petbtn add" data-go="people" aria-label="Add someone">' + icon('plus') + '</button>' : '');
   }
 
   // ------------------------------------------------------------------ progress and points (worked out from what each explorer did, never typed in)
@@ -424,9 +472,9 @@
   };
   // Every other nature card has its own character too (critters.js; Sanjeev, Dec 16 2026)
   var CRITTERS = window.FSAACritters || {};
-  function critterSVG(sp) {
+  function critterSVG(sp, cls) {
     var c = CRITTERS[sp.id];
-    return c ? '<svg class="gd gc ' + c.k + '" viewBox="0 0 200 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + esc(sp.name) + '">' +
+    return c ? '<svg class="gd gc ' + c.k + ' ' + (cls || '') + '" viewBox="0 0 200 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + esc(sp.name) + '">' +
       '<g class="gd-bob">' + c.a(SEASON) + '</g></svg>' : '';
   }
   function guardianSVG(id, cls) {
@@ -535,9 +583,32 @@
   function tile(ic, label, attrs, badge) {
     return '<button type="button" class="g-tile" ' + attrs + '>' + icon(ic) + '<span>' + label + '</span>' + (badge ? '<b class="g-badge-n">' + badge + '</b>' : '') + '</button>';
   }
+  // Pictures to pick from (Sanjeev, Dec 16 2026: "make the premade profile pics a choice menu"): the six colour pictures, then
+  // Guardians and card characters. 'p3' = colour picture 3, 'g:rose' = a Guardian, 'c:12727' = a card character (iNaturalist id).
+  var AVATARS = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'g:chickadee', 'g:squirrel', 'g:woodpecker', 'g:rose', 'g:saskatoon',
+    'c:12727', 'c:42051', 'c:42223', 'c:522193', 'c:56832', 'c:51702', 'c:145310', 'c:1558279', 'c:47602'];
+  function avOf(x) { return x.av || 'p' + (x.pet || 0); }
+  function avUsed(skip) { return store.explorers.filter(function (e) { return e !== skip; }).map(avOf); }
+  function freeAv(age, skip) {   // a new person gets the next picture nobody uses (a dog starts with the paw)
+    var used = avUsed(skip || null), want = age === 'dog' ? ['p1'] : AVATARS.filter(function (v) { return v !== 'p1'; });   // the paw is for dogs
+    return want.concat(AVATARS).filter(function (v) { return used.indexOf(v) < 0; })[0] || AVATARS[0];
+  }
+  function avArt(av, dog) {   // [background colour, picture]
+    if (av.indexOf('g:') === 0) return ['#fbf1d6', guardianSVG(av.slice(2), 'still')];
+    if (av.indexOf('c:') === 0) { var sp = speciesById(av.slice(2)); return ['#e4efdf', sp ? critterSVG(sp, 'still') : '']; }
+    var p = PETS[Number(av.slice(1))] || PETS[0];
+    return [p.c, icon(dog ? 'paw' : p.i)];
+  }
   function petBadge(x, cls) {
-    var p = PETS[x.pet] || PETS[0];
-    return '<span class="g-pet ' + (cls || '') + '" style="--pet:' + p.c + '">' + icon(x.age === 'dog' ? 'paw' : p.i) + '</span>';
+    if (x.face) return '<span class="g-pet face ' + (cls || '') + '"><img src="' + x.face + '" alt=""></span>';
+    var art = avArt(avOf(x), x.age === 'dog');
+    return '<span class="g-pet ' + (avOf(x)[0] !== 'p' ? 'char ' : '') + (cls || '') + '" style="--pet:' + art[0] + '">' + art[1] + '</span>';
+  }
+  var AGE_NAME = { k2: 'K–2', g35: 'Grade 3–5', g68: 'Grade 6–8', adult: 'Grown-up', dog: 'Dog' };
+  function nameOf(x) {   // the name the family typed, else the age group ("Grown-up 2" when there are two)
+    if (x.name) return x.name;
+    var same = store.explorers.filter(function (e) { return e.age === x.age && !e.name; });
+    return (AGE_NAME[x.age] || 'Explorer') + (same.length > 1 ? ' ' + (same.indexOf(x) + 1) : '');
   }
   function toast(msg) {
     var t = document.createElement('div');
@@ -594,7 +665,7 @@
   var ROOTS = { home: 1, scan: 1, quests: 1, cards: 1, me: 1, welcome: 1 }, BACKF = null;
   var PARENT = { card: 'cards', collection: 'cards', stop: 'home', challenge: 'home', spotted: 'home', spot: 'home', stamped: 'home',
     plan: 'quests', guardians: 'quests', calm: 'quests', time: 'me', diary: 'me', memory: 'me', photo: 'me', code: 'me', grownups: 'me',
-    adults: 'me', certificate: 'me', addpet: 'me', together: 'me' };
+    adults: 'me', certificate: 'me', addpet: 'me', together: 'me', people: 'me', avatar: 'people', report: 'me' };
   function backPlace() {   // where the back button goes, or null on a tab's own page and in a quiz (it has its own X)
     var v = NOWV.v;
     if (ROOTS[v] || QUIZV.indexOf(v) >= 0) return null;
@@ -664,7 +735,7 @@
   var bar = document.getElementById('g-bar'), tabs = document.getElementById('g-tabs'), mapwrap = document.getElementById('g-mapwrap');
   var TAB_OF = { home: 'map', scan: 'map', spot: 'map', spotted: 'map', calm: 'quests', guardians: 'quests', time: 'me', photo: 'me', memory: 'me', quests: 'quests', plan: 'quests', cards: 'cards', card: 'cards', collection: 'cards', quiz: 'cards',
     quizq: 'cards', quizend: 'cards', popquiz: 'cards', me: 'me', diary: 'me', memory: 'me', code: 'me', grownups: 'me', adults: 'me',
-    certificate: 'me', addpet: 'me', together: 'me' };
+    certificate: 'me', addpet: 'me', together: 'me', people: 'me', avatar: 'me', report: 'me' };
   function drawBar() {
     if (!store.explorers.length) return;
     var x = me(), p = points(x), lv = level(p);
@@ -1318,6 +1389,8 @@
       : '<div class="g-planmap">' + forestMini(xfo) + '</div><h2 class="g-title">Explore ' + esc(xfo.short) + '</h2>') +
       (mine ? '<p class="g-center g-small">' + icon('check') + ' This is your plan now. Change the missions, then tap ' + (picking ? '"Save my plan"' : '"Back to the map"') + '.</p>' : '') +
       (missions ? '<h3 class="g-h3">' + icon('star') + ' Missions <small>optional</small></h3>' + missions : '') +
+      (people().length > 1 ? '<section class="g-together plan"><h2>' + icon('group') + (t.words ? ' Who\'s coming?' : '') + '</h2><div class="g-pets">' + togetherRow() + '</div>' +
+        (t.words ? '<p class="g-small">Everyone ticked gets the Guardians, cards, points and kilometres from this plan.</p>' : '') + '</section>' : '') +
       '<div class="g-actions">' + btn('big', mine ? (picking ? 'check' : 'map') : 'flag', mine ? (picking ? 'Save my plan' : 'Back to the map') : 'Let\'s go', 'data-startplan="' + sa + '"') +
       dirLink(go, 'Directions to ' + (go.where || go.name)) + '</div>';
   };
@@ -1474,9 +1547,10 @@
   function weekMin(x) { var t = 0; for (var i = 0; i < 7; i++) t += forestMin(x, dayOf(Date.now() - i * 86400000)); return t; }
   VIEWS.me = function () {
     var x = me(), t = T(), p = points(x), lv = level(p), n = foundCount(), d = today();
-    var pets = store.explorers.map(function (e, i) {
-      return '<button type="button" class="g-petbtn' + (i === store.cur ? ' on' : '') + '" data-pet="' + i + '" aria-label="Explorer ' + (i + 1) + '">' + petBadge(e) + '</button>';
-    }).join('') + (store.explorers.length < MAX_EXPLORERS ? '<button type="button" class="g-petbtn add" data-go="addpet" aria-label="Add an explorer">' + icon('plus') + '</button>' : '');
+    var pets = store.explorers.map(function (e, i) {   // tap to play as someone else; the name shows under the picture (older groups)
+      return '<button type="button" class="g-petbtn named' + (i === store.cur ? ' on' : '') + '" data-pet="' + i + '" aria-label="Play as ' + esc(nameOf(e)) + '">' + petBadge(e) +
+        (t.words ? '<small>' + esc(nameOf(e)) + '</small>' : '') + '</button>';
+    }).join('') + '<button type="button" class="g-petbtn add" data-go="people" aria-label="Who\'s coming: add or change">' + icon(store.explorers.length < MAX_EXPLORERS ? 'plus' : 'group') + '</button>';
     var slots = STOPS.map(function (s1) {
       var st = stampsOf(x, s1.id), f = !!st[SEASON];
       var marks = SEASONS.map(function (se) { return '<i class="' + (st[se] ? 'on ' : '') + 's-' + se + '" title="' + SEASON_NAME[se] + '"></i>'; }).join('');
@@ -1486,9 +1560,10 @@
     var bs = badges(x), got = bs.filter(function (b) { return b[2]; }), show1 = ME_ALL ? bs : got.concat(bs.filter(function (b) { return !b[2]; }).slice(0, 3));
     view.innerHTML = '<div class="g-pets g-center">' + pets + '</div>' +
       (store.explorers.length > 1 ?
-        '<section class="g-together">' + '<h2>' + icon('group') + (t.words ? ' With you today' : '') + '</h2><div class="g-pets">' + togetherRow(true) + '</div>' +
-        (t.words ? '<p class="g-small">Everyone ticked gets what you find today. Dogs get the walk and the forest time.</p>' : '') + '</section>' :
-        '<section class="g-together one">' + '<h2>' + icon('group') + (t.words ? ' Out with family or a dog?' : '') + '</h2>' + btn('light small', 'plus', 'Add someone', 'data-go="addpet"') + '</section>') +
+        '<section class="g-together">' + '<h2>' + icon('group') + (t.words ? ' With you' : '') + '</h2><div class="g-pets">' + togetherRow(true) + '</div>' +
+        (t.words ? '<p class="g-small">Everyone ticked gets what you find together. Dogs get the walk and the forest time.</p>' : '') +
+        '<div class="g-row">' + btn('light small', 'group', 'Edit', 'data-go="people"') + btn('light small', 'diary', 'Report', 'data-go="report"') + '</div></section>' :
+        '<section class="g-together one">' + '<h2>' + icon('group') + (t.words ? ' Out with family or a dog?' : '') + '</h2>' + btn('light small', 'plus', 'Add someone', 'data-go="people"') + '</section>') +
       '<section class="g-mehero"><div class="g-lvring" style="--pct:' + lv.pct + '">' + icon('lv' + lv.n) + '</div>' +
       '<div><p class="g-lvname">' + lv.name + '</p><p class="g-bigpts">' + icon('star') + '<b>' + p + '</b></p>' +
       (t.words ? '<p class="g-small">' + (lv.next !== null ? (lv.next - p) + ' more points to ' + LEVELS[lv.n + 1][1] : 'Top level!') + '</p>' : '') + '</div></section>' +
@@ -1553,18 +1628,20 @@
   }
   function iconSVG(n, colour) { return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + colour + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (ICON[n] || '') + '</svg>'; }
   function bragCard(kind) {
-    var x = me(), p = points(x), lv = level(p), q = questById(kind), pet = PETS[x.pet] || PETS[0];
+    var x = me(), p = points(x), lv = level(p), q = questById(kind), av = avOf(x), pet = PETS[Number(av.slice(1))] || PETS[0];
+    // The share card shows the picked picture, never the family's own photo or typed name (those stay on the phone)
+    var avSp = av.indexOf('c:') === 0 && speciesById(av.slice(2)), avSvg = av.indexOf('g:') === 0 ? guardianSVG(av.slice(2)) : avSp ? critterSVG(avSp) : '';
     var W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
     var g = c.getContext('2d'), found = STOPS.filter(function (s) { return foundNow(x, s.id); });
-    var art = [svgImage(iconSVG(pet.i, '#fff'), 120, 120), svgImage(iconSVG('lv' + lv.n, '#f2c14e'), 150, 150), q ? svgImage(miniMap(q), 920, 520) : Promise.resolve(null)]
+    var art = [avSvg ? svgImage(avSvg, 150, 165) : svgImage(iconSVG(x.age === 'dog' ? 'paw' : pet.i, '#fff'), 120, 120), svgImage(iconSVG('lv' + lv.n, '#f2c14e'), 150, 150), q ? svgImage(miniMap(q), 920, 520) : Promise.resolve(null)]
       .concat((q ? q.stops.map(stopById) : found).map(function (s) { return svgImage(guardianSVG(s.id), 200, 220); }));
     return Promise.all(art).then(function (im) {
       var bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#2f6b4a'); bg.addColorStop(1, '#16301f');
       g.fillStyle = bg; g.fillRect(0, 0, W, H);
       g.fillStyle = 'rgba(255,255,255,.06)'; for (var i = 0; i < 9; i++) { g.beginPath(); g.arc(120 * i + 40, 1270 - (i % 3) * 30, 140, 0, 7); g.fill(); }
       g.textAlign = 'center'; g.fillStyle = '#f2c14e'; g.font = '700 46px system-ui, sans-serif'; g.fillText('FOREST GUARDIANS', W / 2, 110);
-      g.fillStyle = pet.c; g.beginPath(); g.arc(W / 2 - 300, 260, 95, 0, 7); g.fill();
-      if (im[0]) g.drawImage(im[0], W / 2 - 360, 200, 120, 120);
+      g.fillStyle = avSvg ? (av[0] === 'g' ? '#fbf1d6' : '#e4efdf') : pet.c; g.beginPath(); g.arc(W / 2 - 300, 260, 95, 0, 7); g.fill();
+      if (im[0]) { if (avSvg) g.drawImage(im[0], W / 2 - 375, 180, 150, 165); else g.drawImage(im[0], W / 2 - 360, 200, 120, 120); }
       if (q) {
         g.fillStyle = '#fff'; g.font = '800 76px system-ui, sans-serif'; g.fillText(q.name, W / 2 + 80, 250);
         g.font = '600 44px system-ui, sans-serif'; g.fillStyle = '#cfe3d0'; g.fillText('Quest complete! · ' + km(q.m), W / 2 + 80, 320);
@@ -1621,27 +1698,115 @@
   }
   document.addEventListener('fsaa-installable', function () { if (!mapwrap.hidden) maybeInstall(); });
 
+  // ------------------------------------------------------------------ who's coming: setting up, the daily check and editing the group, all on one screen
+  // (Sanjeev, Dec 16 2026: "make it really trivial to set up"). Tap Grown-up, K–2, Grade 3–5, Grade 6–8 or Dog once per person; each gets a
+  // picture straight away; a name is optional. Ticked people are out together: whatever the player finds counts for all of them.
   var SETUP = { add: false };
-  VIEWS.welcome = function (step) {
-    if (step !== 'pet') {
-      view.innerHTML = (SETUP.add ? '' : '<div class="g-welcometop">' + siteLink() + '</div>') + '<section class="g-welcome"><div class="g-welcomeart">' + guardianSVG(STOPS[0].id) + guardianSVG(STOPS[STOPS.length - 1].id) + '</div>' +
-        '<h2 class="g-title">Forest Guardians</h2><p class="g-ask">' + (SETUP.add ? 'Who\'s joining?' : 'Who\'s playing?') + '</p><div class="g-agepick">' + (SETUP.add ? AGES.concat([DOG]) : AGES).map(function (a) {
-          return '<button type="button" class="g-agebtn" data-age="' + a[0] + '">' + icon(a[2]) + '<span>' + a[1] + '</span></button>';
-        }).join('') + '</div>' + (SETUP.add ? '<div class="g-actions">' + btn('light', 'back', 'Back', 'data-go="together"') + '</div>' : '') + '</section>';
-      return;
-    }
-    var mine = SETUP.add ? null : (me() || {}).pet, used = store.explorers.map(function (e) { return e.pet; }).filter(function (p) { return p !== mine; });
-    view.innerHTML = '<section class="g-welcome"><p class="g-ask">Pick your buddy</p><div class="g-petpick">' + PETS.map(function (pp, i) {
-      return '<button type="button" class="g-petbtn big" data-newpet="' + i + '"' + (used.indexOf(i) >= 0 ? ' disabled' : '') + ' aria-label="Buddy ' + (i + 1) + '">' + petBadge({ pet: i }) + '</button>';
-    }).join('') + '</div><p class="g-small g-center">No names needed. Everything stays on this phone.</p></section>';
+  var ADD_CHOICES = [['adult', 'Grown-up', 'lv5'], ['k2', 'K–2', 'lv1'], ['g35', 'Grade 3–5', 'lv2'], ['g68', 'Grade 6–8', 'lv3'], ['dog', 'Dog', 'paw']];
+  function people() { return store.explorers.filter(function (e) { return e.age; }); }
+  VIEWS.welcome = function (mode) { VIEWS.people(mode || 'setup'); };
+  VIEWS.addpet = function () { VIEWS.people(); };
+  VIEWS.together = function () { VIEWS.people(); };
+  VIEWS.people = function (mode) {
+    var ps = people(), w = together(), many = ps.length > 1, first = mode === 'setup';
+    var rows = store.explorers.map(function (e, i) {
+      if (!e.age) return '';
+      var lead = i === store.cur, on = lead || w.indexOf(i) >= 0;
+      return '<li class="g-prow' + (on ? ' on' : '') + '">' +
+        (many ? '<button type="button" class="g-ptick' + (lead ? ' lead' : '') + '"' + (lead ? ' aria-disabled="true" aria-label="Playing on this phone" title="Playing on this phone">' + icon('phone')
+          : ' data-with="' + i + '" aria-pressed="' + on + '" aria-label="' + esc(nameOf(e)) + ' is coming">' + icon('check')) + '</button>' : '') +
+        '<button type="button" class="g-pav" data-go="avatar" data-arg="' + i + '" aria-label="Change picture">' + petBadge(e) + '<i>' + icon('camera') + '</i></button>' +
+        '<span class="g-pmain"><input class="g-pname" data-name="' + i + '" value="' + esc(e.name) + '" placeholder="' + esc(nameOf(e)) + '" maxlength="20" autocomplete="off" aria-label="Name (optional)">' +
+        '<select class="g-psel" data-agesel="' + i + '" aria-label="Age group">' + ADD_CHOICES.map(function (c) {
+          return '<option value="' + c[0] + '"' + (e.age === c[0] ? ' selected' : '') + '>' + c[1] + '</option>';
+        }).join('') + '</select></span>' +
+        (many ? '<button type="button" class="g-pdel" data-delp="' + i + '" aria-label="Remove ' + esc(nameOf(e)) + '">' + icon('cross') + '</button>' : '') + '</li>';
+    }).join('');
+    var full = ps.length >= MAX_EXPLORERS;
+    view.innerHTML = (first && !ps.length ? '<div class="g-welcometop">' + siteLink() + '</div>' : '') + '<section class="g-welcome g-people">' +
+      (first && !ps.length ? '<div class="g-welcomeart">' + guardianSVG(STOPS[0].id) + guardianSVG(STOPS[STOPS.length - 1].id) + '</div><h2 class="g-title">Forest Guardians</h2>' : '') +
+      '<p class="g-ask">' + icon('group') + ' ' + (mode === 'day' ? 'Who\'s coming today?' : 'Who\'s coming?') + '</p>' +
+      (rows ? '<ul class="g-plist">' + rows + '</ul>' : '') +
+      (ps.length ? '<div class="g-actions">' + btn('sun big', 'check', 'Let\'s go', 'data-peoplego') + '</div>' : '') +   // right under the list: the daily ask is one tap
+      (full ? '' : '<p class="g-small g-center">' + (ps.length ? 'Add someone:' : 'Tap once for each person:') + '</p><div class="g-addrow">' + ADD_CHOICES.map(function (c) {
+        return '<button type="button" class="g-addp" data-addp="' + c[0] + '">' + icon(c[2]) + '<span>' + c[1] + '</span></button>';
+      }).join('') + '</div>') +
+      (ps.length ? '<p class="g-small g-center">' + (many ? 'Everyone ticked gets what you find together. A dog gets the walk and the forest time. ' : '') +
+        'Names and photos are optional and stay on this phone.</p>' : '') + '</section>';
   };
-  VIEWS.addpet = function () { SETUP = { add: true }; VIEWS.welcome(); };
-  VIEWS.together = function () {   // after setting up, and after adding someone: who is out today?
-    var t = T();
-    view.innerHTML = '<section class="g-welcome g-togetherpage"><p class="g-ask">' + icon('group') + (t.words ? ' Anyone with you?' : '') + '</p>' +
-      '<div class="g-pets g-center">' + togetherRow() + '</div>' +
-      (t.words ? '<p class="g-small g-center">Tick who is with you. Everyone ticked gets what you find today. No names needed.</p>' : '') +
-      '<div class="g-actions">' + (store.explorers.length < MAX_EXPLORERS ? btn('light', 'plus', 'Add someone', 'data-go="addpet"') : '') + btn('sun big', 'check', 'Let\'s go', 'data-go="home"') + '</div></section>';
+  function addPerson(age) {
+    var blank = store.explorers.length === 1 && !store.explorers[0].age ? store.explorers[0] : null;
+    var x = blank || newExplorer(0);
+    x.age = age; x.av = freeAv(age, x); if (x.av[0] === 'p') x.pet = Number(x.av.slice(1));
+    if (!blank) store.explorers.push(x);
+    var i = store.explorers.indexOf(x), w = together();
+    if (blank) store.cur = i;
+    if (store.explorers.filter(function (e) { return e.age; }).length > 1) { if (w.indexOf(store.cur) < 0) w.push(store.cur); if (w.indexOf(i) < 0) w.push(i); setTogether(w); }
+    save();
+  }
+  function removePerson(i) {
+    var e = store.explorers[i];
+    if (!e || people().length < 2) return;
+    if (points(e) > 0 && !confirm('Remove ' + nameOf(e) + ' and their stamps, cards and visits from this phone?')) return;
+    var w = together().filter(function (j) { return j !== i; }).map(function (j) { return j > i ? j - 1 : j; });
+    store.explorers.splice(i, 1);
+    store.cur = store.cur === i ? 0 : store.cur > i ? store.cur - 1 : store.cur;
+    setTogether(w.length > 1 ? w : []); SNAP = snapOf(me()); SNAPCUR = store.cur; save();
+  }
+  VIEWS.avatar = function (arg) {   // pick a picture, or use your own photo (it is made small and kept on this phone only)
+    var i = Number(arg), x = store.explorers[i];
+    if (!x) return VIEWS.people();
+    var used = avUsed(x), mine = x.face ? '' : avOf(x);
+    view.innerHTML = '<h2 class="g-title">' + petBadge(x) + ' ' + esc(nameOf(x)) + '</h2>' +
+      '<div class="g-avgrid"><label class="g-avbtn photo" aria-label="Use a photo">' + icon('camera') + '<span>Photo</span><input type="file" accept="image/*" data-face="' + i + '" hidden></label>' +
+      AVATARS.map(function (v) {
+        var art = avArt(v, x.age === 'dog');
+        return '<button type="button" class="g-avbtn' + (v === mine ? ' on' : '') + '" data-av="' + v + '" data-for="' + i + '"' + (used.indexOf(v) >= 0 ? ' disabled' : '') + ' aria-label="Picture ' + (AVATARS.indexOf(v) + 1) + '">' +
+          '<span class="g-pet big' + (v[0] !== 'p' ? ' char' : '') + '" style="--pet:' + art[0] + '">' + art[1] + '</span></button>';
+      }).join('') + '</div>' +
+      '<p class="g-small g-center">A photo stays on this phone. It is never uploaded or put on a share card.</p>' +
+      '<div class="g-actions">' + (x.face ? btn('light', 'trash', 'Remove photo', 'data-noface="' + i + '"') : '') + btn('light', 'back', 'Back', 'data-go="people"') + '</div>';
+  };
+  function setFace(i, file) {   // a square 192-pixel picture from the middle of the photo
+    var x = store.explorers[i];
+    if (!x || !file) return;
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function () {
+      var n = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas'); c.width = c.height = 192;
+      c.getContext('2d').drawImage(img, (img.naturalWidth - n) / 2, (img.naturalHeight - n) / 2, n, n, 0, 0, 192, 192);
+      URL.revokeObjectURL(url);
+      x.face = c.toDataURL('image/jpeg', .82); save(); go('people', null, false);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); toast('That photo could not be opened'); };
+    img.src = url;
+  }
+  // the report: each person's totals, then what you did together, grouped by plan (newest first)
+  VIEWS.report = function () {
+    var byId = {}; store.explorers.forEach(function (e) { byId[e.id] = e; });
+    var who = function (u) { var e = byId[u]; return e ? petBadge(e, 'small') : '<span class="g-pet small" style="--pet:#bbb">' + icon('group') + '</span>'; };
+    var each = people().map(function (e) {
+      var p = points(e), lv = level(p);
+      return '<li><span class="g-rwho">' + petBadge(e) + '<span><b>' + esc(nameOf(e)) + '</b><small>' + lv.name + '</small></span></span>' +
+        '<span class="g-rpts">' + icon('star') + '<b>' + p + '</b></span>' +
+        '<span class="g-rstats">' + (e.age === 'dog' ? '' : stat('pin', allStamps(e)) + stat('cards', Object.keys(e.cards).length)) + stat('walk', km(totalWalk(e))) + stat('clock', fmtMin(forestMinutes(e))) + '</span></li>';
+    }).join('');
+    var groups = {}, order = [];
+    store.outings.forEach(function (o) { if (!groups[o.plan]) { groups[o.plan] = []; order.push(o.plan); } groups[o.plan].push(o); });
+    var plans = order.map(function (k) {
+      var os = groups[k], head = os[0];
+      return '<section class="g-rplan"><h3>' + icon(head.ic || 'flag') + ' ' + esc(head.name) + ' <small>' + os.length + '×</small></h3><ul>' + os.map(function (o) {
+        var tot = Object.keys(o.g).reduce(function (a, u) { return a + o.g[u]; }, 0);
+        return '<li><span class="g-rdate"><b>' + niceDate(o.d) + '</b><small>' + o.t + '</small></span>' +
+          '<span class="g-rgot">' + o.who.map(function (u) { return '<span class="g-rone">' + who(u) + '<small>+' + (o.g[u] || 0) + '</small></span>'; }).join('') + '</span>' +
+          '<span class="g-rwhat">' + (o.s.length ? '<span class="g-vgd">' + o.s.map(function (id) { return guardianSVG(id, 'still'); }).join('') + '</span>' : '') +
+          (o.c.length ? stat('cards', o.c.length) : '') + (o.a.length ? stat('flag', o.a.length) : '') + stat('star', tot) + '</span></li>';
+      }).join('') + '</ul></section>';
+    }).join('');
+    view.innerHTML = '<h2 class="g-title">' + icon('diary') + ' Our report</h2>' +
+      '<h3 class="g-h3 plain">' + icon('group') + ' Each of us</h3><ul class="g-rpeople">' + each + '</ul>' +
+      '<h3 class="g-h3 plain">' + icon('flag') + ' By plan</h3>' +
+      (plans || '<p class="g-center g-small">Nothing yet. Pick a plan, go out, and what each of you finds shows up here.</p>') +
+      '<div class="g-actions">' + btn('light', 'back', 'Back', 'data-go="me"') + '</div>';
   };
   VIEWS.stop = function (id) {
     var s = stopById(id);
@@ -2153,7 +2318,7 @@
     var all = STOPS.every(function (s) { return SEASONS.every(function (se) { return stampsOf(me(), s.id)[se]; }); });
     view.innerHTML = '<div class="g-cert" id="g-cert"><img src="' + BASE + '/img/icon-192.png" alt="" width="72" height="72">' +
       '<p class="g-eyebrow">Friends of the Saskatoon Afforestation Areas</p><h2>' + (all ? 'Forest Guardian of all seasons' : SEASON_NAME[SEASON] + ' Forest Guardian') + '</h2>' +
-      '<p><input class="g-name" aria-label="First name (optional, not saved)" placeholder="Type a first name"></p>' +
+      '<p><input class="g-name" aria-label="First name (optional)" placeholder="Type a first name" value="' + esc(me().name) + '"></p>' +
       '<p>found every Guardian on the trail</p><div class="g-cert-row">' + STOPS.map(function (s) { return guardianSVG(s.id); }).join('') + '</div>' +
       '<p class="g-small">' + d + ' · ' + points(me()) + ' points</p></div>' +
       '<div class="g-actions">' + btn('big', 'print', 'Print', 'data-print') + btn('light', 'map', 'Back to the map', 'data-go="home"') + '</div>';
@@ -2178,7 +2343,7 @@
       return '<a class="g-btn light" href="' + (ext ? esc(f.url) : BASE + esc(f.url)) + '"' + (ext ? ' target="_blank" rel="noopener"' : '') + '>' + icon(f.icon) + '<span>' + esc(f.label) + '</span></a>';
     }).join('');
     var explorers = store.explorers.map(function (e, i) {
-      return '<li>' + petBadge(e) + '<span>' + points(e) + ' points · ' + allStamps(e) + ' stamps · ' + Object.keys(e.cards).length + ' cards · ' + e.visits.length + ' visits</span>' +
+      return '<li>' + petBadge(e) + '<span><b>' + esc(nameOf(e)) + '</b> · ' + points(e) + ' points · ' + allStamps(e) + ' stamps · ' + Object.keys(e.cards).length + ' cards · ' + e.visits.length + ' visits</span>' +
         (store.explorers.length > 1 ? '<button type="button" class="g-btn light small" data-delpet="' + i + '">' + icon('trash') + '<span>Remove</span></button>' : '') + '</li>';
     }).join('');
     view.innerHTML = '<h2 class="g-title">' + icon('lock') + ' Grown-ups</h2>' +
@@ -2390,6 +2555,15 @@
       setTogether(w1); save();
       var sc = view.scrollTop; (VIEWS[NOWV.v] || VIEWS.me)(NOWV.a); view.scrollTop = sc;
     }
+    else if (b.hasAttribute('data-addp')) { addPerson(a('data-addp')); VIEWS.people(NOWV.v === 'welcome' ? NOWV.a || 'setup' : NOWV.a); }
+    else if (b.hasAttribute('data-delp')) { removePerson(Number(a('data-delp'))); VIEWS.people(NOWV.a); }
+    else if (b.hasAttribute('data-peoplego')) { store.askd = today(); var wg = together(); setTogether(wg.length > 1 ? wg : []); save(); go('home'); }
+    else if (b.hasAttribute('data-av')) {
+      var xa = store.explorers[Number(a('data-for'))];
+      if (xa) { xa.av = a('data-av'); if (xa.av[0] === 'p') xa.pet = Number(xa.av.slice(1)); delete xa.face; save(); }
+      go('people', null, false);
+    }
+    else if (b.hasAttribute('data-noface')) { var xf = store.explorers[Number(a('data-noface'))]; if (xf) { delete xf.face; save(); } VIEWS.avatar(a('data-noface')); }
     else if (b.hasAttribute('data-age')) { SETUP.age = a('data-age'); VIEWS.welcome('pet'); }
     else if (b.hasAttribute('data-newpet')) {
       var np = Number(a('data-newpet'));
@@ -2432,6 +2606,18 @@
     else if (b.hasAttribute('data-install') && window.FSAAInstall) window.FSAAInstall(true);
   });
 
+  view.addEventListener('input', function (e) {   // a name is saved as it is typed
+    var t = e.target;
+    if (t.hasAttribute && t.hasAttribute('data-name')) { var x = store.explorers[Number(t.getAttribute('data-name'))]; if (x) { x.name = t.value.replace(/\s+/g, ' ').trim().slice(0, 20); save(); } }
+  });
+  view.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.hasAttribute('data-agesel')) {
+      var x = store.explorers[Number(t.getAttribute('data-agesel'))];
+      if (x) { x.age = t.value; save(); drawTabs(''); VIEWS.people(NOWV.a); }
+    } else if (t.hasAttribute('data-face') && t.files && t.files[0]) setFace(Number(t.getAttribute('data-face')), t.files[0]);
+  });
+
   // ------------------------------------------------------------------ fresh copy and full reset
   function freshCopy() {   // throw away the saved offline copy, so the next load fetches the newest version (progress is kept)
     var jobs = [];
@@ -2452,7 +2638,7 @@
     return getKV('passport');
   }).then(function (p) {
     migrate(p);
-    if (me()) { SNAP = snapOf(me()); SNAPCUR = store.cur; }
+    if (me()) { SNAP = snapOf(me()); SNAPCUR = store.cur; noteBase(); }
     setTimeout(tickTimer, 500);   // a timer that ran out while the app was closed is finished and counted
     var stop = params.get('stop');
     if (stop && stopById(stop)) {
@@ -2461,6 +2647,7 @@
     } else {
       history.replaceState({ v: 'home' }, '', HOME + (params.get('season') ? '?season=' + params.get('season') : ''));
       if (!me().age) { SETUP = { add: false }; show('welcome'); }
+      else if (people().length > 1 && store.askd !== today()) show('welcome', 'day');   // once a day: who's coming today?
       else if (resumeQuiz(true)) { history.pushState({ v: 'quizq' }, '', HOME); show('quizq'); }
       else { show('home'); stillCheck(); }
     }
