@@ -197,11 +197,16 @@
     } },
 
     // ======================================================== reptile, fish
-    28378: { k: 'gc-slither', a: function () {   // Plains Garter Snake
-      var body = 'M24 200c44 12 80-2 80-28s-56-26-56-52 42-38 76-30';
-      return S(body, '#2c3a2a', 24) + S(body, '#f0a23a', 6) + S('M30 206c40 8 70-2 76-20', '#e7d27a', 3, ' opacity=".8"') +
-        G('gd-head', E(132, 88, 24, 16, '#2c3a2a', R(-8, 132, 88)) + S('M118 84q14-6 30-2', '#f0a23a', 4) + eye1(140, 82, 4.5, '#e7c25a') +
-          G('gc-tongue', S('M154 92h16l6-5M170 92l6 5', '#d62f2f', 2.5)));
+    28378: { k: 'gc-slither', a: function () {   // Plains Garter Snake, lying along the ground; a wave runs down its body (Sanjeev: "the snake can slither")
+      var n = 17, out = '';
+      for (var i = 0; i < n; i++) {   // tail (thin, left) to neck (thick, right); the wave starts at the head and runs back to the tail, as a real snake's does
+        var x = 14 + i * 8.2, r = 4 + 9 * Math.min(1, i / 9);
+        out += '<g class="gc-seg" style="animation-delay:-' + (i * .2).toFixed(2) + 's">' + C(x, 178, r, '#2c3a2a') +
+          C(x, 178 - r * .2, r * .34, '#f0a23a') + (i % 2 ? '' : C(x, 178 + r * .55, r * .2, '#e7d27a', ' opacity=".9"')) + '</g>';
+      }
+      return out + '<g class="gc-seg gc-shead" style="animation-delay:-' + (n * .2).toFixed(2) + 's">' +
+        G('gd-head', E(162, 172, 22, 14, '#2c3a2a', R(-6, 162, 172)) + S('M146 170q14-6 30-2', '#f0a23a', 4) + eye1(170, 166, 4.5, '#e7c25a') +
+          G('gc-tongue', S('M183 176h14l5-5M197 176l5 5', '#d62f2f', 2.5))) + '</g>';
     } },
     58639: { k: 'gc-swim', a: function () {   // Brook Stickleback, with its back spines
       return G('gd-tail', P('M44 118l-30-22v46Z', '#5f6e2c')) +

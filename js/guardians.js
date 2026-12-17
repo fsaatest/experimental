@@ -481,6 +481,23 @@
     return '<svg class="gd gd-' + id + ' ' + (cls || '') + '" viewBox="0 0 200 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' +
       esc((stopById(id) || {}).name || id) + '"><g class="gd-bob">' + (ART[id] ? ART[id](SEASON) : '') + '</g></svg>';
   }
+  // A species' character wherever that species shows up: its card, the spotting screens, the collection and quiz answers
+  // (Sanjeev, Dec 16 2026: "the cartoon character should appear in any card or quiz or spotting interface related to that animal or plant")
+  function guardianOf(sp) { return STOPS.filter(function (s) { return s.taxon === sp.id; })[0]; }
+  function charSVG(sp, cls) { var g = sp && guardianOf(sp); return !sp ? '' : g ? guardianSVG(g.id, cls) : CRITTERS[sp.id] ? critterSVG(sp, cls) : ''; }
+  function charChip(sp, cls, i) {   // a small character for a tile or button; i staggers the bobbing
+    var v = charSVG(sp);
+    return v ? '<span class="g-ch ' + (cls || '') + '" aria-hidden="true" style="animation-delay:-' + (((i || 0) * .37) % 2.4).toFixed(2) + 's">' + v + '</span>' : '';
+  }
+  // How it gets around the photo (Sanjeev: "Is there a way they can move around the main picture? And perhaps the snake can slither")
+  var GD_ROAM = { chickadee: 'fly', woodpecker: 'climb', squirrel: 'walk', rose: 'hop', saskatoon: 'hop' };
+  function roamOf(sp) {
+    var g = guardianOf(sp), k = (CRITTERS[sp.id] || {}).k || '';
+    if (g) return GD_ROAM[g.id] || 'hop';
+    if (/gc-drum/.test(k)) return 'climb';   // woodpeckers come with their tree trunk
+    return { bird: 'fly', mammal: 'walk', reptile: 'slither', fish: 'swim', slime: 'ooze' }[sp.group] ||
+      (/gc-flap/.test(k) ? 'flutter' : /gc-crawl/.test(k) ? 'crawl' : 'hop');
+  }
 
   // ------------------------------------------------------------------ small helpers
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -1504,14 +1521,15 @@
       '<p class="g-spotcount">' + icon('eye') + ' <b>' + got.length + '</b> today' + (fid ? ' · ' + esc(forestById(fid).short) : '') + '</p>' +
       '<ul class="g-spotgrid">' + list.map(function (s) {
         var on = got.indexOf(s.id) >= 0;
-        return '<li><button type="button" class="g-spotsp' + (on ? ' on' : '') + '" data-spotsp="' + s.id + '"><img src="' + BASE + s.photo + '" alt="" loading="lazy"><span>' + esc(s.name) + '</span>' + (on ? '<i>' + icon('check') + '</i>' : '') + '</button></li>';
+        return '<li><button type="button" class="g-spotsp' + (on ? ' on' : '') + '" data-spotsp="' + s.id + '"><img src="' + BASE + s.photo + '" alt="" loading="lazy">' + charChip(s, 'g-chtile', s.id % 7) + '<span>' + esc(s.name) + '</span>' + (on ? '<i>' + icon('check') + '</i>' : '') + '</button></li>';
       }).join('') + '</ul>';
   };
   VIEWS.spotted = function (id) {   // "did you really see it?" then the reward
     var sp = speciesById(id);
     if (!sp) return VIEWS.spot();
     var already = (me().spots[today()] || []).indexOf(sp.id) >= 0;
-    view.innerHTML = '<section class="g-stage stamped" id="g-stage"><img class="g-spotimg" src="' + BASE + sp.photo + '" alt="' + esc(sp.name) + '"></section>' +
+    view.innerHTML = '<section class="g-stage stamped" id="g-stage"><img class="g-spotimg" src="' + BASE + sp.photo + '" alt="' + esc(sp.name) + '">' +
+      (charSVG(sp) ? '<div class="g-stage-gd roam-' + roamOf(sp) + '">' + charSVG(sp) + '</div>' : '') + '</section>' +
       '<p class="g-fc-group g-center">' + icon(sp.group) + ' ' + GROUPS[sp.group] + '</p><h2 class="g-title">' + esc(sp.name) + '</h2>' +
       '<div class="g-actions">' + (already ? '<p class="g-note">' + icon('check') + ' Spotted today</p>' : btn('sun big', 'check', 'Saw it!', 'data-saw="' + sp.id + '"')) +
       btn('light', 'card', 'Read my card', 'data-card="' + sp.id + '"') + btn('light', 'binoculars', 'Spot something else', 'data-go="spot"') + '</div>' + credit(sp);
@@ -2019,7 +2037,7 @@
     var seen = !!me().cards[sp.id], g = STOPS.filter(function (s) { return s.taxon === sp.id; })[0];
     return '<section class="g-sc" data-id="' + sp.id + '" aria-label="' + esc(sp.name) + '">' +
       '<img class="g-sc-photo" src="' + BASE + sp.photo + '" alt="' + esc(sp.name) + '"' + (i > 1 ? ' loading="lazy"' : '') + ' draggable="false">' +
-      (g ? '<div class="g-sc-gd">' + guardianSVG(g.id) + '</div>' : CRITTERS[sp.id] ? '<div class="g-sc-gd">' + critterSVG(sp) + '</div>' : '') +
+      (charSVG(sp) ? '<div class="g-sc-gd roam-' + roamOf(sp) + '" style="animation-delay:-' + ((i * 4.3) % 17).toFixed(1) + 's">' + charSVG(sp) + '</div>' : '') +
       '<div class="g-sc-bottom"><div class="g-sc-rail">' +
       '<button type="button" class="g-sc-btn seen' + (seen ? ' on' : '') + '" data-seen="' + sp.id + '" aria-pressed="' + seen + '">' + icon('check') + '<span>' + (seen ? 'Seen!' : 'Seen it') + '</span></button>' +
       '<button type="button" class="g-sc-btn" data-quiz="' + sp.id + '">' + icon('quiz') + '<span>Quiz</span></button></div>' +
@@ -2065,7 +2083,31 @@
     hopOnTap(view);
     var at = first ? 0 : list.map(function (s) { return s.id; }).indexOf(FEEDAT);
     if (at > 0) view.scrollTop = at * view.clientHeight;   // back on Cards: carry on where you were
+    fitRoam(); liveCard();
+    requestAnimationFrame(fitRoam);
   }
+  // The character roams the open part of the photo: under the top pills, above the name and words, left of Seen it / Quiz.
+  // Measured on each card, because the words take more room on some cards and on small phones.
+  function fitRoam() {
+    if (!view.classList.contains('g-feedmode')) return;
+    view.querySelectorAll('.g-sc').forEach(function (sc) {
+      var w = sc.querySelector('.g-sc-gd'), r = sc.getBoundingClientRect();
+      if (!w || !r.height) return;
+      var tx = sc.querySelector('.g-sc-text').getBoundingClientRect(), rl = sc.querySelector('.g-sc-rail').getBoundingClientRect();
+      var top = 62, bottom = tx.top - r.top - 6, right = rl.left - r.left - 10;
+      var size = Math.round(Math.max(84, Math.min(136, (bottom - top) / 1.1, r.width * .36))), wide = w.classList.contains('roam-slither') ? 1.5 : 1;
+      w.style.setProperty('--gs', size + 'px');
+      w.style.setProperty('--x0', '8px'); w.style.setProperty('--rx', Math.max(0, Math.round(right - size * wide - 8)) + 'px');
+      var boxH = size * wide * 1.1, y0 = wide > 1 ? top - boxH * .6 : top, foot = wide > 1 ? boxH * .97 : boxH;   // the snake lies low in its box: the empty top may go under the pills
+      w.style.setProperty('--y0', Math.round(y0) + 'px'); w.style.setProperty('--ry', Math.max(0, Math.round(bottom - foot - y0)) + 'px');
+    });
+  }
+  function liveCard() {   // only the card on screen moves (saves the battery on a walk)
+    var i = Math.round(view.scrollTop / (view.clientHeight || 1));
+    view.querySelectorAll('.g-sc').forEach(function (sc, k) { sc.classList.toggle('live', k === i); });
+  }
+  var ROAM_T = null;
+  window.addEventListener('resize', function () { clearTimeout(ROAM_T); ROAM_T = setTimeout(fitRoam, 200); });
   VIEWS.cards = function () { feed(null); };
   VIEWS.card = function (id) {   // a card opened from the map, a Guardian, the collection ...: the feed, starting with it
     var sp = speciesById(id);
@@ -2077,6 +2119,7 @@
     var i = Math.round(view.scrollTop / (view.clientHeight || 1)), items = view.querySelectorAll('.g-sc');
     if (!items[i]) return;
     if (NOWV.v === 'cards') FEEDAT = Number(items[i].getAttribute('data-id'));
+    if (!items[i].classList.contains('live')) liveCard();
     for (var k = 0; k < items.length; k++) if (k !== i && !items[k].querySelector('.g-sc-sheet').hidden) knowTopic(items[k], null);
   }, { passive: true });
 
@@ -2085,7 +2128,7 @@
     view.innerHTML = '<h2 class="g-title">' + icon('book') + ' My card collection</h2><p class="g-center">' + petBadge(x) + ' <b>' + Object.keys(x.cards).length + ' / ' + SPECIES.length + '</b></p>' +
       '<ul class="g-collection">' + SPECIES.map(function (s) {
         var have = !!x.cards[s.id];
-        return '<li><button type="button" class="' + (have ? 'have' : '') + '" data-card="' + s.id + '"><img src="' + BASE + s.photo + '" alt="" loading="lazy">' +
+        return '<li><button type="button" class="' + (have ? 'have' : '') + '" data-card="' + s.id + '"><img src="' + BASE + s.photo + '" alt="" loading="lazy">' + (have ? charChip(s, 'g-chtile', s.id % 7) : '') +
           '<span>' + (have ? esc(s.name) : icon(s.group)) + '</span></button></li>';
       }).join('') + '</ul><div class="g-actions">' + btn('light', 'cards', 'Back to the cards', 'data-go="cards"') + '</div>';
   };
@@ -2174,6 +2217,7 @@
     NOWV = { v: 'quizq' }; drawResume();
     var from = QUIZ.from || { v: 'home' };
     view.innerHTML = '<div class="g-progress"><button type="button" class="g-x" ' + goArgs(from) + ' aria-label="Close the quiz and go back to ' + esc(placeOf(from).txt) + '. Your quiz waits for you.">' + icon('close') + '</button><span class="g-bar"><i style="width:' + Math.round(100 * QUIZ.i / QUIZ.qs.length) + '%"></i></span><b>' + (QUIZ.i + 1) + ' / ' + QUIZ.qs.length + '</b></div>' +
+      (/:season$/.test(q.key) ? charChip(speciesById(q.sp), 'ask') : '') +
       '<p class="g-ask">' + esc(q.ask) + '</p><div class="g-choices ' + q.kind + (q.hide ? ' hide' : '') + '">' + q.choices.map(function (c, i) {
         var b = '<button type="button" class="g-choice" data-ans="' + i + '"' + (q.hide ? ' aria-label="Photo ' + (i + 1) + '"' : '') + '>' +
           (c.img ? '<img src="' + BASE + c.img + '" alt="">' : icon(c.icon)) + '<span class="g-cl">' + esc(c.label) + '</span></button>';
@@ -2200,7 +2244,9 @@
     }
     var sp = speciesById(q.sp);
     // a way to learn more about the answer: its nature card (Sanjeev: "no link to learn about it")
-    var learn = sp ? '<button type="button" class="g-learn" data-card="' + sp.id + '"><img src="' + BASE + sp.photo + '" alt=""><span>' + icon('book') +
+    // after the answer, the character jumps out on the right photo (before, it would give the answer away)
+    view.querySelectorAll('.g-choice.right').forEach(function (rb) { if (sp && rb.querySelector('img') && !rb.querySelector('.g-ch')) rb.insertAdjacentHTML('beforeend', charChip(sp, 'pop')); });
+    var learn = sp ? '<button type="button" class="g-learn" data-card="' + sp.id + '"><img src="' + BASE + sp.photo + '" alt="">' + charChip(sp, 'learn') + '<span>' + icon('book') +
       ' Meet the ' + esc(sp.name) + '</span></button>' : '';
     document.getElementById('g-why').innerHTML = '<p class="g-note">' + (c.ok ? icon('check') + ' Yes!' : 'Good try! The green one is right.') + '</p>' + (q.why || '') + learn +
       '<div class="g-actions g-sticky">' + btn('big', 'next', QUIZ.i + 1 < QUIZ.qs.length ? 'Next' : 'Finish', 'data-qnext') + '</div>';
@@ -2230,7 +2276,7 @@
     save();
     view.innerHTML = '<section class="g-stage stamped" id="g-stage"><div class="g-quizstars">' + stars + '</div></section>' +
       '<h2 class="g-title">' + QUIZ.right + ' out of ' + QUIZ.qs.length + '</h2>' +
-      '<ul class="g-met">' + met.map(function (id) { var sp = speciesById(id); return sp ? '<li><button type="button" data-card="' + id + '" aria-label="' + esc(sp.name) + '"><img src="' + BASE + sp.photo + '" alt=""><span>' + esc(sp.name) + '</span></button></li>' : ''; }).join('') + '</ul>' +
+      '<ul class="g-met">' + met.map(function (id) { var sp = speciesById(id); return sp ? '<li><button type="button" data-card="' + id + '" aria-label="' + esc(sp.name) + '"><img src="' + BASE + sp.photo + '" alt="">' + charChip(sp, 'g-chtile', id % 7) + '<span>' + esc(sp.name) + '</span></button></li>' : ''; }).join('') + '</ul>' +
       '<div class="g-actions">' + btn('big', placeOf(from).ic, 'Back to ' + placeOf(from).txt, goArgs(from)) +
       (openQuiz() ? btn('light', 'quiz', 'Finish quiz', 'data-go="quizback"') : btn('light', 'quiz', 'Another quiz', 'data-go="quiz"')) + '</div>';
     drawResume();
