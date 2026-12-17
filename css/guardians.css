@@ -387,19 +387,23 @@ body:has(.g-shell) { padding-bottom: 0 !important; overflow: hidden; overscroll-
 .g-pinbody { position: absolute; inset: 0; display: block; }
 .g-pinbody::after { content: ""; position: absolute; left: 50%; bottom: -3px; width: 26px; height: 8px; margin-left: -13px; border-radius: 50%; background: rgba(0,0,0,.22); z-index: -1; }
 .g-spin .gd { width: 100%; height: 100%; filter: drop-shadow(0 3px 2px rgba(0,0,0,.25)); }
-.g-spin:not(.found) .gd { filter: brightness(0) drop-shadow(0 0 0 #fff); opacity: .55; }
-.g-spin:not(.found) .gd * { animation: none !important; }
+.g-spin:not(.found):not(.met) .gd { filter: brightness(0) drop-shadow(0 0 0 #fff); opacity: .55; }
+.g-spin:not(.found):not(.met) .gd * { animation: none !important; }
 .g-spin.off { opacity: .45; transform-origin: bottom center; }
 .g-pinq, .g-pinok { position: absolute; top: -6px; right: -4px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 900 1rem var(--sans); font-style: normal; box-shadow: 0 2px 4px rgba(0,0,0,.2); }
 .g-pinq { background: var(--sun); color: var(--ink); animation: g-qbob 1.6s ease-in-out infinite; }
 .g-pinok { background: var(--leaf); color: #fff; }
+/* a Guardian met before, waiting with a new challenge in this plan (Dec 17 2026) */
+.g-pinstar { position: absolute; top: -6px; right: -4px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--sun); color: var(--ink); box-shadow: 0 0 0 2px #fff, 0 2px 4px rgba(0,0,0,.2); animation: g-qbob 1.6s ease-in-out infinite; }
+.g-pinstar .gi { width: 15px; height: 15px; fill: currentColor; }
+@media (prefers-reduced-motion: reduce) { .g-pinstar { animation: none; } }
 .g-pinok .gi { width: 16px; height: 16px; stroke-width: 3; }
 .g-pinn { position: absolute; top: -6px; left: -4px; width: 24px; height: 24px; border-radius: 50%; background: #ee6a1f; color: #fff; font: 800 .85rem/24px var(--sans); text-align: center; box-shadow: 0 0 0 2px #fff; }
 @keyframes g-qbob { 50% { transform: translateY(-4px); } }
 .g-spin.close .g-pinbody { animation: g-wiggle .5s ease-in-out infinite; }
 @keyframes g-wiggle { 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
 .g-map.far .g-spin { width: 40px; height: 44px; margin: -42px 0 0 -20px; }
-.g-map.far .g-pinq, .g-map.far .g-pinok, .g-map.far .g-pinn { transform: scale(.75); }
+.g-map.far .g-pinq, .g-map.far .g-pinok, .g-map.far .g-pinn, .g-map.far .g-pinstar { transform: scale(.75); }
 .g-ppin { width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 9px; background: #2f6fb0; color: #fff; font: 800 .8rem var(--sans); display: grid; place-items: center; box-shadow: 0 0 0 2px #fff, 0 3px 6px rgba(0,0,0,.25); }
 .g-ppin.start { width: auto; padding: 0 .5rem; display: flex; gap: .2rem; align-items: center; background: #ee6a1f; }
 .g-ppin.start .gi { width: 1.1em; height: 1.1em; }

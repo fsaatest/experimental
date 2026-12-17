@@ -199,11 +199,10 @@ document.addEventListener('click', function (e) {
   cardBox.scrollTop = 0;
 }, true);
 
-// 3e. Volunteer ideas: tap the bubbles you like; the email button then opens an email to FSAA that lists them
-//     (Sanjeev, Dec 17 2026). Nothing is sent from the page: the visitor's own email app opens and they press send.
+// 3e. Volunteer ideas: tap the bubbles you like; the email button then opens an email to FSAA that lists them, and the
+//     Text button a text message (Sanjeev, Dec 17 2026). Nothing is sent from the page: the visitor's own email app opens and they press send.
 //     Each bubble shows a short label; FSAA's full words (data-idea) are what go into the email.
 (function () {
-  var MSG = {};   // the email as it stands: to, subject, body
   function pick(li) {
     li.setAttribute('aria-checked', li.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
     var box = li.closest('section') || document, mail = box.querySelector('[data-ideamail]');
@@ -215,45 +214,62 @@ document.addEventListener('click', function (e) {
     var body = chosen.length ? 'Hello FSAA,\n\nI would like to help with:\n' + chosen.map(function (c) { return '- ' + c; }).join('\n') + '\n\nThank you.\n' : '';
     mail.setAttribute('href', 'mailto:' + to + '?subject=' + encodeURIComponent(subject) + (body ? '&body=' + encodeURIComponent(body) : ''));
     mail.setAttribute('aria-label', chosen.length ? 'Email FSAA about the ' + chosen.length + ' ways you picked' : 'Email FSAA about volunteering');
+    var sms = box.querySelector('[data-ideasms]');   // a text message lists the short labels
+    if (sms) sms.setAttribute('href', sms.getAttribute('href').replace(/\?.*$/, '') + (on.length ? '?&body=' + encodeURIComponent('Hello FSAA, I would like to help with: ' +
+      Array.prototype.map.call(on, function (x) { return x.textContent.trim(); }).join(', ') + '.') : ''));
     var n = mail.querySelector('.ideacount');
     if (n) { n.hidden = !chosen.length; n.textContent = chosen.length; }
   }
   function parts(a) {
-    var h = a.getAttribute('href'), q = h.indexOf('?'), o = { to: h.slice(7, q < 0 ? h.length : q), subject: '', body: '' };
+    var h = a.getAttribute('href'), c = h.indexOf(':'), q = h.indexOf('?'), o = { to: decodeURIComponent(h.slice(c + 1, q < 0 ? h.length : q)), subject: '', body: '' };
     (q < 0 ? '' : h.slice(q + 1)).split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) o[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
     return o;
   }
-  // The email button opens the visitor's mail app. A computer with no mail app set up does nothing at all with an email
-  // link (Sanjeev, Dec 17 2026: "mailto: is not launching mail client"), so if the page is still in front a moment later,
-  // a small card offers Gmail, Outlook or Copy, with the same To, subject and message filled in.
-  var away = false;
+  // Email, call and text links open the visitor's own apps. A computer with no mail app set up does nothing at all with an
+  // email link (Sanjeev, Dec 17 2026: "mailto: is not launching mail client"), and most computers can't call or text, so if
+  // the page is still in front a moment later, a small card offers another way: Gmail, Outlook, Apple Mail or Copy for
+  // email; the number and Copy for a call or text. Phones always have a dialler and messages, so calls and texts are left
+  // alone there. This works for every email, call and text link on the site.
+  var away = false, fine = !(navigator.maxTouchPoints > 0) || (window.matchMedia && matchMedia('(any-pointer: fine)').matches);   // a computer: no touch screen, or a mouse/trackpad
   function gone() { away = true; }
   window.addEventListener('blur', gone); window.addEventListener('pagehide', gone);
   document.addEventListener('visibilitychange', function () { if (document.hidden) gone(); });
   var MAILICO = SVG + '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>';
   var COPYICO = SVG + '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2"/></svg>';
-  function fallback(a) {
-    MSG = parts(a);
-    var e = encodeURIComponent, d = stackedDialog('sheet mailpick', 'Send the email'), inner = d.querySelector('.pop-inner');
-    var gmail = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + e(MSG.to) + '&su=' + e(MSG.subject) + '&body=' + e(MSG.body);
-    var outlook = 'https://outlook.live.com/mail/0/deeplink/compose?to=' + e(MSG.to) + '&subject=' + e(MSG.subject) + '&body=' + e(MSG.body);
-    inner.innerHTML = '<h2>' + MSG.to.replace('@', '<wbr>@') + '</h2>' +
-      '<div class="buttons">' +
-      '<a class="btn sun" href="' + gmail + '" target="_blank" rel="noopener">' + MAILICO + 'Gmail</a>' +
-      '<a class="btn" href="' + outlook + '" target="_blank" rel="noopener">' + MAILICO + 'Outlook</a>' +
-      '<button class="btn light" type="button" data-copymail>' + COPYICO + '<span>Copy</span></button></div>';
-    inner.querySelector('[data-copymail]').addEventListener('click', function () {
-      var b = this, t = MSG.to + '\nSubject: ' + MSG.subject + (MSG.body ? '\n\n' + MSG.body : '');
-      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { b.querySelector('span').textContent = 'Copied'; },
+  function copyButton(inner, text) {
+    var b = inner.querySelector('[data-copy]');
+    b.addEventListener('click', function () {
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { b.querySelector('span').textContent = 'Copied'; },
         function () { var r = document.createRange(); r.selectNodeContents(inner); var s = getSelection(); s.removeAllRanges(); s.addRange(r); });
     });
+  }
+  var COPY = '<button class="btn light" type="button" data-copy>' + COPYICO + '<span>Copy</span></button>';
+  function mailCard(a) {
+    var m = parts(a), e = encodeURIComponent, d = stackedDialog('sheet mailpick', 'Send the email'), inner = d.querySelector('.pop-inner');
+    var gmail = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + e(m.to) + '&su=' + e(m.subject) + '&body=' + e(m.body);
+    var outlook = 'https://outlook.live.com/mail/0/deeplink/compose?to=' + e(m.to) + '&subject=' + e(m.subject) + '&body=' + e(m.body);
+    // Apple Mail has no web page that takes a filled-in email; on a Mac, iPhone or iPad an email link opens Apple Mail.
+    inner.innerHTML = '<h2>' + m.to.replace('@', '<wbr>@') + '</h2><div class="buttons">' +
+      '<a class="btn sun" href="' + gmail + '" target="_blank" rel="noopener">' + MAILICO + 'Gmail</a>' +
+      '<a class="btn" href="' + outlook + '" target="_blank" rel="noopener">' + MAILICO + 'Outlook</a>' +
+      '<a class="btn" href="' + a.getAttribute('href').replace(/"/g, '&quot;') + '">' + MAILICO + 'Apple Mail</a>' + COPY + '</div>';
+    copyButton(inner, m.to + (m.subject ? '\nSubject: ' + m.subject : '') + (m.body ? '\n\n' + m.body : ''));
+    openDialog(d);
+  }
+  function phoneCard(a) {
+    var m = parts(a), n = m.to.replace(/\D/g, '').slice(-10), shown = n.length === 10 ? n.slice(0, 3) + '.' + n.slice(3, 6) + '.' + n.slice(6) : m.to;
+    var d = stackedDialog('sheet mailpick', 'Call or text'), inner = d.querySelector('.pop-inner');
+    inner.innerHTML = '<h2>' + shown + '</h2>' + '<div class="buttons">' + COPY + '</div>';
+    copyButton(inner, shown + (m.body ? '\n\n' + m.body : ''));
     openDialog(d);
   }
   document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('[data-ideamail]');
-    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    var a = e.target.closest && e.target.closest('a[href^="mailto:"], a[href^="tel:"], a[href^="sms:"]');
+    if (!a || a.closest('.mailpick') || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    var mail = a.getAttribute('href').indexOf('mailto:') === 0;
+    if (!mail && !fine) return;
     away = false;
-    setTimeout(function () { if (!away && !document.hidden && document.hasFocus()) fallback(a); }, 1500);
+    setTimeout(function () { if (!away && !document.hidden && document.hasFocus()) (mail ? mailCard : phoneCard)(a); }, 1500);
   });
   document.addEventListener('click', function (e) { var li = e.target.closest && e.target.closest('[data-idea]'); if (li && !e.target.closest('a')) pick(li); });
   document.addEventListener('keydown', function (e) {

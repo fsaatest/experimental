@@ -65,17 +65,18 @@
   function fill(x) {   // every record an explorer keeps (older passports get the new ones empty)
     if (!x.id) x.id = Math.random().toString(36).slice(2, 10);   // stays the same when someone else is removed (the report uses it)
     if (typeof x.name !== 'string') x.name = '';   // optional, typed by the family; stays on this phone, never on a share card
-    ['found', 'plays', 'cards', 'quiz', 'qdone', 'adone', 'walk', 'snaps', 'qday', 'fvisit', 'spots', 'sits', 'wmin', 'ft', 'bseen', 'trips'].forEach(function (k) { if (!x[k] || typeof x[k] !== 'object') x[k] = {}; });
+    ['found', 'plays', 'cards', 'quiz', 'qdone', 'adone', 'walk', 'snaps', 'qday', 'fvisit', 'spots', 'sits', 'wmin', 'ft', 'bseen', 'trips', 'rounds', 'chal', 'lastch'].forEach(function (k) { if (!x[k] || typeof x[k] !== 'object') x[k] = {}; });
     if (!Array.isArray(x.visits)) x.visits = [];
     if (x.age === 'g69') x.age = 'g68'; else if (x.age === 'g10') x.age = 'adult';   // the five age groups became four
     Object.keys(x.cards).forEach(function (id) { if (!speciesById(id)) delete x.cards[id]; });
     var old = new Date(Date.now() - TRIP_KEEP * 86400000).toISOString().slice(0, 10);
     Object.keys(x.trips).forEach(function (f) { if (!x.trips[f] || x.trips[f].d < old) delete x.trips[f]; });   // a paused trip waits a month   // cards taken out of the deck (Dec 15 2026: sparrow, wormwood)
     if (x.quest && x.quest.acts && !x.plan) x.plan = { d: x.quest.d, acts: x.quest.acts, done: x.quest.done || {} };   // missions used to live on the quest
+    if (x.plan && !x.plan.pid) { x.plan.pid = x.plan.d; x.plan.last = x.plan.d; }   // a plan used to last one day: its missions were kept under the date
     return x;
   }
   function me() { return store.explorers[store.cur]; }
-  function save() { if (store.explorers.length) { checkMissions(); shareNow(); logOuting(); drawBar(); } return setKV('passport', store); }
+  function save() { if (store.explorers.length) { var sx = me(); if (sx.plan && curPlan()) sx.plan.last = today(); checkMissions(); shareNow(); logOuting(); drawBar(); } return setKV('passport', store); }
   function today() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function nowTime() { var d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -99,7 +100,7 @@
   // ------------------------------------------------------------------ out together (Sanjeev, Dec 16 2026: "I may visit as a parent or self or with partner or with dog.
   // I should be able to maintain profiles for all of them, a group of them, or individually"). One person holds the phone; everyone ticked
   // as "with me today" gets the same stamps, cards, kilometres and forest minutes. A dog gets the walking and the forest time only.
-  var SHARE = ['found', 'plays', 'cards', 'quiz', 'qdone', 'adone', 'walk', 'snaps', 'qday', 'fvisit', 'spots', 'sits', 'wmin', 'ft', 'bseen', 'visits'];
+  var SHARE = ['found', 'plays', 'cards', 'quiz', 'qdone', 'adone', 'walk', 'snaps', 'qday', 'fvisit', 'spots', 'sits', 'wmin', 'ft', 'bseen', 'visits', 'rounds', 'chal', 'lastch'];
   var SHARE_DOG = ['walk', 'fvisit', 'sits', 'wmin', 'ft', 'bseen', 'visits'];
   var ADDUP = { plays: 1, walk: 1, snaps: 1, qday: 1, sits: 1, wmin: 1, ft: 1 };   // counters: the others get the difference added on
   var SNAP = null, SNAPCUR = -1;
@@ -163,7 +164,7 @@
     store.explorers.forEach(function (y) { LASTP[y.id] = points(y); LASTC[y.id] = Object.keys(y.cards); LASTS[y.id] = foundIds(y); LASTA[y.id] = Object.keys(y.adone); });
   }
   function outingPlan() {   // [key, name, icon] of what the player is doing today
-    var x = me(), q = activeQuest(), pl = planToday(), fid = forestHere();
+    var x = me(), q = activeQuest(), pl = curPlan(), fid = forestHere();
     if (q) return ['q:' + (q.spot ? 'spot' : q.id), q.spot ? 'One Guardian and back' : q.name, q.spot ? 'pin' : 'route'];
     if (pl || fid) { var f = forestById(fid || x.forest || curForest().id); return ['x:' + f.id, 'Explore ' + f.short, 'binoculars']; }
     return ['home', 'Cards and quizzes', 'cards'];
@@ -179,7 +180,7 @@
       if (was !== undefined && p > was) { gains[y.id] = p - was; any = true; }
     });
     var cs = newIn(Object.keys(x.cards), LASTC[x.id]), ss = newIn(foundIds(x), LASTS[x.id]),
-      as = newIn(Object.keys(x.adone), LASTA[x.id]).filter(function (k) { return k.indexOf(d + ':') === 0; }).map(function (k) { return k.slice(11); });
+      as = newIn(Object.keys(x.adone), LASTA[x.id]).map(function (k) { return k.slice(k.indexOf(':') + 1); });
     if (any || cs.length || ss.length || as.length) {
       var pk = outingPlan(), key = d + '|' + pk[0], o = store.outings.filter(function (u) { return u.k === key; })[0];
       if (!o) { o = { k: key, d: d, t: nowTime(), plan: pk[0], name: pk[1], ic: pk[2], who: [], g: {}, c: [], s: [], a: [] }; store.outings.unshift(o); store.outings = store.outings.slice(0, 300); }
@@ -204,16 +205,45 @@
 
   // ------------------------------------------------------------------ progress and points (worked out from what each explorer did, never typed in)
   function stampsOf(x, id) { return x.found[id] || {}; }
-  function foundNow(x, id) { return !!stampsOf(x, id)[SEASON]; }
+  function foundNow(x, id) { return !!stampsOf(x, id)[SEASON]; }   // the season stamp: the passport, collection and share card
+  // Each plan is a fresh round (Sanjeev, Dec 17 2026: "It shows all green ticks which looks like I have been here already and does not
+  // encourage me to come back ... once I start another activity in the same place again, I get a randomized set of challenges").
+  // The map ticks a Guardian only when it was played in this round; every new plan gives each Guardian in that forest a new random
+  // challenge (never the one played there last). A round lasts until its plan is finished (then the next day starts a new one),
+  // a new plan is started, or it is unused for TRIP_KEEP days. Season stamps stay in the passport as before.
+  function rid() { return Math.random().toString(36).slice(2, 8); }
+  function keepFrom() { return new Date(Date.now() - TRIP_KEEP * 86400000).toISOString().slice(0, 10); }
+  function everMet(x, id) { return Object.keys(stampsOf(x, id)).length > 0; }
+  function chalList(s) { return (s.challenges || [s.challenge]).concat(DATA.anyChallenges || []); }
+  function pickChal(x, s) {   // a random challenge for this stop: its own or a shared one, not the one played here last time
+    var L = chalList(s), own = (s.challenges || [s.challenge]).length, ok = [], last = x.lastch[s.id];
+    for (var i = 0; i < L.length; i++) if (i !== last && (i < own || !L[i].older || T().words > 0)) ok.push(i);
+    return ok.length ? ok[Math.floor(Math.random() * ok.length)] : 0;
+  }
+  function newRound(x, fid, ids) {   // fresh challenges for a forest (or only for `ids`: a trip to one Guardian)
+    var r = x.rounds[fid];
+    if (!ids || !r) { r = x.rounds[fid] = { pid: rid(), d: today(), last: today(), ch: {}, got: {} }; ids = null; }
+    stopsIn(fid).forEach(function (s) { if (!ids || ids.indexOf(s.id) >= 0) { delete r.got[s.id]; r.ch[s.id] = pickChal(x, s); } });
+    if (ids) delete r.fin;
+    return r;
+  }
+  function round(fid, x) {
+    x = x || me();
+    var r = x.rounds[fid];
+    if (!r || (r.fin && r.fin < today()) || (r.last || r.d) < keepFrom()) { r = newRound(x, fid); setKV('passport', store); }
+    return r;
+  }
+  function stopForest(s) { return (s && s.forest) || 'rsbb'; }
+  function doneInRound(x, id) { var s = stopById(id); return !!(s && round(stopForest(s), x).got[id]); }
   function foundCount() { var x = me(); return STOPS.filter(function (s) { return foundNow(x, s.id); }).length; }
   function nextStop() { var x = me(); return STOPS.filter(function (s) { return !foundNow(x, s.id); })[0] || null; }
   function stopById(id) { return STOPS.filter(function (s) { return s.id === id; })[0] || null; }
   function allStamps(x) { var n = 0; STOPS.forEach(function (s) { n += Object.keys(stampsOf(x, s.id)).length; }); return n; }
-  var PTS = { stamp: 10, card: 3, quiz: 5, visit: 5, quest: 20, act: 5, km: 5, forest: 10, spot: 1, sitmin: 1, walk5: 1, bath: 20 };
+  var PTS = { stamp: 10, chal: 5, card: 3, quiz: 5, visit: 5, quest: 20, act: 5, km: 5, forest: 10, spot: 1, sitmin: 1, walk5: 1, bath: 20 };
   function points(x) {
     return allStamps(x) * PTS.stamp + Object.keys(x.cards).length * PTS.card +
       Object.keys(x.quiz).filter(function (k) { return x.quiz[k]; }).length * PTS.quiz + x.visits.length * PTS.visit +
-      Object.keys(x.qdone).length * PTS.quest + Object.keys(x.adone).length * PTS.act + Math.floor(totalWalk(x) / 1000) * PTS.km +
+      Object.keys(x.qdone).length * PTS.quest + Object.keys(x.adone).length * PTS.act + Object.keys(x.chal).length * PTS.chal + Math.floor(totalWalk(x) / 1000) * PTS.km +
       forestStamps(x) * PTS.forest + totalSpots(x) * PTS.spot + calmPoints(x);
   }
   // Forest clock: time spent in a forest, per day and forest. A visit starts when location shows you in a forest or you tap "We're here",
@@ -710,7 +740,7 @@
     if (!el) return;
     if (!store.explorers.length || NOWV.v === 'welcome') { el.hidden = true; el.innerHTML = ''; return; }
     var x = me(), v = NOWV.v, onMap = v === 'home' || v === 'scan', inQuiz = QUIZV.indexOf(v) >= 0 && v !== 'quizend', chips = [];
-    var act = openAct(), q = activeQuest(), pl = planToday(), oq = openQuiz();
+    var act = openAct(), q = activeQuest(), pl = curPlan(), oq = openQuiz();
     function same(f) { return f.v === v && String(f.a) === String(NOWV.a); }
     if (x.timer && v !== 'calm' && !onMap) chips.push({ f: { v: 'calm' }, ic: 'sit', txt: 'Forest bath' });
     else if (act && !same(act) && !(act.v === 'stop' && v === 'challenge' && String(NOWV.a) === String(act.a))) {
@@ -851,7 +881,7 @@
     if (id.indexOf('spot:') === 0) {   // a trip to one Guardian and back
       var s = stopById(id.slice(5)), r = (MAPD.spots || []).filter(function (o) { return o.id === id.slice(5); })[0];
       if (!s || !r) return null;
-      return { id: id, spot: true, name: foundNow(me(), s.id) ? s.name : 'Hidden Guardian', start: r.start, stops: [s.id], m: r.m, line: r.line, level: 1, forest: s.forest || 'rsbb' };
+      return { id: id, spot: true, name: everMet(me(), s.id) ? s.name : 'Hidden Guardian', start: r.start, stops: [s.id], m: r.m, line: r.line, level: 1, forest: s.forest || 'rsbb' };
     }
     return (DATA.quests || []).filter(function (q) { return q.id === id; })[0] || null;
   }
@@ -876,7 +906,7 @@
     if (GPS.xy) { var f = forestAt(GPS.xy, 400); if (f) return f.id; }
     var x = me(); return x.here ? x.here.f : null;
   }
-  function planToday() { var x = me(); return x.plan && x.plan.d === today() ? x.plan : null; }
+  function curPlan() { var x = me(), p = x.plan; return p && (p.last || p.d) >= keepFrom() ? p : null; }   // a plan can run over several days (Sanjeev, Dec 17 2026)
   function activeQuest() { var x = me(); return x.quest ? questById(x.quest.id) : null; }
   // One trip per forest (Sanjeev, Dec 15 2026: "folks can do part of a plan A and then drive to another place and continue plan B").
   // The trip of the forest on the map is x.quest; a trip started in another forest waits in x.trips[forest] and comes back by itself
@@ -1059,9 +1089,10 @@
         (start ? icon('flag') : '') + '<b>' + (p.name.length > 3 ? 'P' : p.name) + '</b></button>';
     });
     STOPS.forEach(function (s) {
-      var xy = stopXY(s), f = foundNow(x, s.id), n = q ? q.stops.indexOf(s.id) : -1;
-      h += '<button type="button" class="g-pin g-spin' + (f ? ' found' : '') + (q && n < 0 ? ' off' : '') + (GPS.near === s.id ? ' close' : '') + '" data-pin="' + s.id + '" data-x="' + xy[0] + '" data-y="' + xy[1] + '" aria-label="' + (f ? esc(s.name) : 'A hidden Guardian') + '">' +
-        '<span class="g-pinbody">' + guardianSVG(s.id) + '</span>' + (f ? '<i class="g-pinok">' + icon('check') + '</i>' : '<i class="g-pinq">?</i>') +
+      // ticked = played in this round; a Guardian met before but not yet played in this round has a star: a new challenge waits
+      var xy = stopXY(s), f = doneInRound(x, s.id), met = everMet(x, s.id), n = q ? q.stops.indexOf(s.id) : -1;
+      h += '<button type="button" class="g-pin g-spin' + (f ? ' found' : met ? ' met' : '') + (q && n < 0 ? ' off' : '') + (GPS.near === s.id ? ' close' : '') + '" data-pin="' + s.id + '" data-x="' + xy[0] + '" data-y="' + xy[1] + '" aria-label="' + (met ? esc(s.name) + (f ? '' : ': a new challenge') : 'A hidden Guardian') + '">' +
+        '<span class="g-pinbody">' + guardianSVG(s.id) + '</span>' + (f ? '<i class="g-pinok">' + icon('check') + '</i>' : met ? '<i class="g-pinstar">' + icon('star') + '</i>' : '<i class="g-pinq">?</i>') +
         (n >= 0 && !f ? '<b class="g-pinn">' + (n + 1) + '</b>' : '') + '</button>';
     });
     h += '<div class="g-medot" id="g-medot"' + (GPS.xy ? ' data-x="' + GPS.xy[0] + '" data-y="' + GPS.xy[1] + '"' : ' hidden') + '><i></i></div>';
@@ -1072,13 +1103,13 @@
     var q = activeQuest();
     document.getElementById('g-mroute').innerHTML = q ? routeSVG(q, 7) + '<path class="m-ants" d="' + pathD(q.line) + '" fill="none" stroke="#fff" stroke-width="2.2" stroke-dasharray="2 14" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' : '';
   }
-  function nextOnQuest(q) { var x = me(); return q.stops.map(stopById).filter(function (s) { return !foundNow(x, s.id); })[0] || null; }
+  function nextOnQuest(q) { var x = me(); return q.stops.map(stopById).filter(function (s) { return !doneInRound(x, s.id); })[0] || null; }
   function km(m) { return (m / 1000).toFixed(1) + ' km'; }
   function mins(q) { return Math.round((q.m / 1000 / 2.5 * 60 + q.stops.length * 5) / 5) * 5 + ' min'; }   // a child's pace, about 2.5 km an hour, plus 5 minutes a sign
   function drawTop() {
     var el = document.getElementById('g-mtop'), fo = curForest();
     if (!el) return;
-    var pl = planToday(), mi = '';
+    var pl = curPlan(), mi = '';
     if (pl && pl.acts.length) {   // today's missions: a small star counter that opens the list
       var dn = pl.acts.filter(function (aid) { var o = actById(aid); return o && actProgress(o)[0] >= (o.n || 1); }).length;
       mi = '<button type="button" class="g-mstar' + (dn === pl.acts.length ? ' all' : '') + '" data-qsheet aria-label="Missions: ' + dn + ' of ' + pl.acts.length + ' done">' + icon('star') + '<b>' + dn + '/' + pl.acts.length + '</b></button>';
@@ -1113,7 +1144,7 @@
     var x = me(), t = T(), d = today(), now = Date.now(), fo = curForest(), sun = sunNow(), q = activeQuest();
     var here = !!x.here, wm = walkMin(x, d), sm = sitMin(x, d), bath = bathDay(x, d), back = backTo(), toSet = Math.round((sun.set - now) / 60000);
     var pname = back.p ? (back.p.name.length > 3 ? 'the entrance' : back.p.name) : 'the entrance';
-    if (GPS.near) return { cls: 'near', ic: '<span class="g-neargd">' + guardianSVG(GPS.near, 'sil') + '</span>', txt: '<strong>A Guardian is near!</strong>', kid: '<strong>!</strong>',
+    if (GPS.near) return { cls: 'near', ic: '<span class="g-neargd">' + guardianSVG(GPS.near, everMet(x, GPS.near) ? '' : 'sil') + '</span>', txt: '<strong>A Guardian is near!</strong>', kid: '<strong>!</strong>',
       say: 'A Guardian is near! Find the sign.', act: btn('sun small', 'scan', 'Find the sign', 'data-go="scan"') };
     if (x.timer) return { cls: 'timer', open: 'data-go="calm"', ic: icon('sit'), txt: '<b class="g-big" id="g-tclock">' + clock(timerLeft(x)) + '</b>', kid: '<b class="g-big" id="g-tclock">' + clock(timerLeft(x)) + '</b>', say: '' };
     if (GPS.far && !here) {
@@ -1126,9 +1157,9 @@
     if (here && toSet <= back.min + 15) return { cls: 'dusk', ic: icon('sunset'), txt: '<strong>Sunset at ' + hm(sun.set) + '</strong> Start back to ' + pname + ' in ' + Math.max(0, toSet - back.min) + ' min (about ' + back.min + ' min walk).',
       kid: icon('sunset') + ' ' + Math.max(0, toSet - back.min) + ' min', say: 'The sun sets soon. Start walking back in ' + Math.max(0, toSet - back.min) + ' minutes.', act: back.p ? btn('light small', 'car', pname, 'data-showp="' + back.p.name + '"') : '' };
     if (q) {
-      var nx = nextOnQuest(q), dots = q.stops.map(function (id) { return '<i class="' + (foundNow(x, id) ? 'on' : '') + '"></i>'; }).join('');
+      var nx = nextOnQuest(q), dots = q.stops.map(function (id) { return '<i class="' + (doneInRound(x, id) ? 'on' : '') + '"></i>'; }).join('');
       var far = nx && GPS.xy ? Math.round(dist(GPS.xy, stopXY(nx)) / 10) * 10 : null, fs = far !== null ? (far >= 1000 ? km(far) : far + ' m') : '';
-      return { cls: 'trip', open: 'data-qsheet', ic: nx ? '<span class="g-neargd">' + guardianSVG(nx.id, 'sil') + '</span>' : icon('trophy'),
+      return { cls: 'trip', open: 'data-qsheet', ic: nx ? '<span class="g-neargd">' + guardianSVG(nx.id, everMet(x, nx.id) ? '' : 'sil') + '</span>' : icon('trophy'),
         txt: '<strong>' + esc(q.name) + '</strong><span class="g-dots">' + dots + '</span>' + (fs ? '<span>Next Guardian: ' + fs + '</span>' : ''), kid: '<span class="g-dots">' + dots + '</span>' + (fs ? ' ' + fs : ''),
         say: nx ? 'Follow the orange trail to the next Guardian.' : 'You found them all!' };
     }
@@ -1202,14 +1233,15 @@
     return dirBtn(p, label);
   }
   function pinSheet(id) {
-    var s = stopById(id), x = me(), f = foundNow(x, s.id), st = stampsOf(x, s.id);
+    var s = stopById(id), x = me(), f = everMet(x, s.id), fr = doneInRound(x, s.id), st = stampsOf(x, s.id);
     var far = GPS.xy ? Math.round(dist(GPS.xy, stopXY(s)) / 10) * 10 : null;
     var marks = SEASONS.map(function (se) { return '<i class="' + (st[se] ? 'on ' : '') + 's-' + se + '" title="' + SEASON_NAME[se] + '"></i>'; }).join('');
     openSheet('<div class="g-sheethead"><div class="g-sheetgd' + (f ? '' : ' sil') + '">' + guardianSVG(s.id) + '</div><div><h2>' + (f ? esc(s.name) : '?') + '</h2>' +
       '<span class="g-seasons" aria-label="Seasons found">' + marks + '</span>' + (far !== null ? '<p class="g-far">' + icon('walk') + ' ' + (far >= 1000 ? km(far) : far + ' m') + '</p>' : '') + '</div></div>' +
-      '<div class="g-row g-sheetbtns">' + (f ? btn('small', 'card', 'My card', 'data-card="' + s.taxon + '"') + btn('light small', 'selfie', 'Photo with me', 'data-cam="selfie" data-arg="' + s.id + '"')
-        : btn('small', 'scan', 'Scan my sign', 'data-go="scan"') + (DATA.draft ? btn('light small', 'here', 'Pretend I\'m here', 'data-stop="' + s.id + '"') : '')) +
-      (questById('spot:' + s.id) ? btn('light small', 'route', 'Take me there', 'data-go="plan" data-arg="s:' + s.id + '"') : '') + '</div>');
+      '<div class="g-row g-sheetbtns">' + (fr ? btn('small', 'card', 'My card', 'data-card="' + s.taxon + '"') + btn('light small', 'selfie', 'Photo with me', 'data-cam="selfie" data-arg="' + s.id + '"')
+        : btn('small', 'scan', 'Scan my sign', 'data-go="scan"') + (DATA.draft ? btn('light small', 'here', 'Pretend I\'m here', 'data-stop="' + s.id + '"') : '') +
+          (f ? btn('light small', 'card', 'My card', 'data-card="' + s.taxon + '"') : '')) +
+      (!fr && questById('spot:' + s.id) ? btn('light small', 'route', 'Take me there', 'data-go="plan" data-arg="s:' + s.id + '"') : '') + '</div>');
   }
   function parkSheet(name) {
     var p = parking(name);
@@ -1218,9 +1250,9 @@
   }
   var CALM_AUTO = { sit: 1, walkmin: 1, bath: 1 };   // missions that open the forest bath timers
   function questSheet() {   // today's trip and missions
-    var q = activeQuest(), x = me(), pl = planToday();
+    var q = activeQuest(), x = me(), pl = curPlan();
     if (!q && !pl) return;
-    var gds = q ? '<ul class="g-qgds">' + q.stops.map(function (id) { var f = foundNow(x, id); return '<li class="' + (f ? 'on' : '') + '">' + guardianSVG(id, f ? '' : 'sil') + (f ? '<i>' + icon('check') + '</i>' : '') + '</li>'; }).join('') + '</ul>' : '';
+    var gds = q ? '<ul class="g-qgds">' + q.stops.map(function (id) { var f = doneInRound(x, id); return '<li class="' + (f ? 'on' : '') + '">' + guardianSVG(id, everMet(x, id) ? '' : 'sil') + (f ? '<i>' + icon('check') + '</i>' : '') + '</li>'; }).join('') + '</ul>' : '';
     var acts = (pl ? pl.acts : []).map(function (aid) {
       var a = actById(aid); if (!a) return '';
       var pr = actProgress(a), done = pr[0] >= pr[1];
@@ -1364,7 +1396,7 @@
   }
   function nearCheck() {
     var x = me(), best = null, bd = 1e9;
-    STOPS.forEach(function (s) { if (foundNow(x, s.id)) return; var d = dist(GPS.xy, stopXY(s)); if (d < bd) { bd = d; best = s; } });   // any forest's signs
+    STOPS.forEach(function (s) { if (doneInRound(x, s.id)) return; var d = dist(GPS.xy, stopXY(s)); if (d < bd) { bd = d; best = s; } });   // any forest's signs
     var near = best && bd <= NEAR + Math.min(GPS.acc, 30) ? best.id : null;
     if (near !== GPS.near) {
       if (near && navigator.vibrate) navigator.vibrate([80, 60, 80]);
@@ -1378,7 +1410,7 @@
     return '<li><button type="button" class="g-quest' + (aq && aq.id === q.id ? ' active' : '') + (done ? ' done' : '') + '" data-go="plan" data-arg="q:' + q.id + '">' + miniMap(q) +
       '<span class="g-qinfo"><strong>' + esc(q.name) + '</strong>' +
       '<span class="g-qstats">' + stat('walk', km(q.m)) + stat('clock', mins(q)) + '<span class="g-lvdots" aria-label="Level ' + q.level + ' of 3">' + [1, 2, 3].map(function (n) { return '<i class="' + (n <= q.level ? 'on' : '') + '"></i>'; }).join('') + '</span></span>' +
-      '<span class="g-qgd">' + q.stops.map(function (id) { return '<span class="' + (foundNow(x, id) ? 'on' : '') + '">' + guardianSVG(id, foundNow(x, id) ? '' : 'sil') + '</span>'; }).join('') + '</span></span>' +
+      '<span class="g-qgd">' + q.stops.map(function (id) { return '<span class="' + (doneInRound(x, id) ? 'on' : '') + '">' + guardianSVG(id, everMet(x, id) ? '' : 'sil') + '</span>'; }).join('') + '</span></span>' +
       (aq && aq.id === q.id ? '<i class="g-qbadge now">' + icon('flag') + '</i>' : done ? '<i class="g-qbadge">' + icon('check') + '</i>' : '') + '</button></li>';
   }
   VIEWS.quests = function () {   // what do you want to do? Three big choices. Doing a course is never required.
@@ -1394,14 +1426,14 @@
       choice('pin', 'Find Guardians', n ? n + ' hidden in this forest' : 'None in this forest yet', 'data-go="guardians"' + (n ? '' : ' disabled')) +
       choice('leaf', 'Forest bath', 'Walk 15 minutes, sit 15 minutes', 'data-go="calm"', 'calm') + '</div>';
   };
-  function tripDots(q) { var x = me(); return '<span class="g-dots">' + q.stops.map(function (id) { return '<i class="' + (foundNow(x, id) ? 'on' : '') + '"></i>'; }).join('') + '</span>'; }
+  function tripDots(q) { var x = me(); return '<span class="g-dots">' + q.stops.map(function (id) { return '<i class="' + (doneInRound(x, id) ? 'on' : '') + '"></i>'; }).join('') + '</span>'; }
   function myPlans() {   // the Plan tab starts with the plan you are on (review, change, stop) and any trip waiting in another forest
-    var x = me(), q = activeQuest(), pl = planToday(), fo = curForest(), out = '';
+    var x = me(), q = activeQuest(), pl = curPlan(), fo = curForest(), out = '';
     if (q || pl) {
       var acts = pl ? pl.acts.map(actById).filter(Boolean) : [], dn = acts.filter(function (o) { return actProgress(o)[0] >= (o.n || 1); }).length;
       out += '<section class="g-myplan"><p class="g-eyebrow">' + icon('flag') + ' My plan now</p>' +
         '<h3>' + icon(q ? 'route' : 'binoculars') + ' ' + esc(q ? q.name : 'Explore ' + fo.short) + (q ? ' ' + tripDots(q) : '') + '</h3>' +
-        (acts.length ? '<p class="g-small">' + icon('star') + ' ' + dn + ' of ' + acts.length + ' missions done today' + (Object.keys(x.trips).length ? ' (missions count in every forest)' : '') + '</p>' : '') +
+        (acts.length ? '<p class="g-small">' + icon('star') + ' ' + dn + ' of ' + acts.length + ' missions done' + (Object.keys(x.trips).length ? ' (missions count in every forest)' : '') + '</p>' : '') +
         '<div class="g-row">' + btn('small', 'map', 'Continue', 'data-go="home"') + btn('light small', 'flag', 'Change', 'data-go="plan" data-arg="' + esc(tripArg(q, fo.id)) + '"') +
         btn('light small', 'cross', 'Stop', 'data-stopq') + '</div></section>';
     }
@@ -1418,7 +1450,7 @@
     var qs = (DATA.quests || []).filter(function (q) { return (q.forest || 'rsbb') === fo.id && q.level <= t.courses; });
     view.innerHTML = '<h2 class="g-title">' + icon('pin') + ' Find Guardians</h2>' +
       (st.length ? '<h3 class="g-h3 plain">' + icon('pin') + ' One Guardian and back</h3><div class="g-onegd">' + st.map(function (s1) {
-        var r = questById('spot:' + s1.id), f = foundNow(x, s1.id);
+        var r = questById('spot:' + s1.id), f = everMet(x, s1.id);
         return '<button type="button" data-go="plan" data-arg="s:' + s1.id + '" aria-label="' + (f ? esc(s1.name) : 'A hidden Guardian') + '">' + guardianSVG(s1.id, f ? '' : 'sil') + (r ? '<small>' + km(r.m) + '</small>' : '') + '</button>';
       }).join('') + '</div>' : '<p class="g-center">No Guardian signs in ' + esc(fo.short) + ' yet. Explore and spot still counts.</p>') +
       (qs.length ? '<h3 class="g-h3 plain">' + icon('route') + ' A longer course</h3><ul class="g-quests">' + qs.map(function (q) { return questCard(q, aq); }).join('') + '</ul>' : '') +
@@ -1437,8 +1469,8 @@
     var a = planArg(arg), q = a.kind === 'q' ? questById(a.id) : a.kind === 's' ? questById('spot:' + a.id) : null;
     var xfo = a.kind === 'x' ? FORESTS.filter(function (f) { return f.id === a.id; })[0] : null;
     if (!q && !xfo) return VIEWS.quests();
-    var x = me(), t = T(), aq = activeQuest(), pl = planToday();
-    var mine = q ? !!(aq && aq.id === q.id) : !!(pl && !aq && curForest().id === xfo.id);
+    var x = me(), t = T(), aq = activeQuest(), pl = curPlan();
+    var mine = q ? !!(aq && aq.id === q.id && !questDone(x, q)) : !!(pl && !aq && (pl.f || curForest().id) === xfo.id && !round(xfo.id).fin);
     if (!picking) PLAN = (pl && pl.acts.length ? pl.acts : autoMissions()).slice();
     var go = q ? parking(q.start) : forestGo(xfo), missions = '';
     if (picking) missions = '<div class="g-acts">' + (DATA.activities || []).map(function (o) {
@@ -1451,7 +1483,7 @@
     var sa = a.kind + ':' + a.id;
     view.innerHTML = (q ? '<div class="g-planmap">' + miniMap(q, 'big') + '</div><h2 class="g-title">' + esc(q.name) + '</h2>' +
       '<div class="g-qstats big">' + stat('walk', km(q.m)) + stat('clock', mins(q)) + '</div>' +
-      '<div class="g-qgd big">' + q.stops.map(function (id2) { return '<span class="' + (foundNow(x, id2) ? 'on' : '') + '">' + guardianSVG(id2, foundNow(x, id2) ? '' : 'sil') + '</span>'; }).join('') + '</div>'
+      '<div class="g-qgd big">' + q.stops.map(function (id2) { return '<span class="' + (mine && doneInRound(x, id2) ? 'on' : '') + '">' + guardianSVG(id2, everMet(x, id2) ? '' : 'sil') + '</span>'; }).join('') + '</div>'
       : '<div class="g-planmap">' + forestMini(xfo) + '</div><h2 class="g-title">Explore ' + esc(xfo.short) + '</h2>') +
       (mine ? '<p class="g-center g-small">' + icon('check') + ' This is your plan now. Change the missions, then tap ' + (picking ? '"Save my plan"' : '"Back to the map"') + '.</p>' : '') +
       (missions ? '<h3 class="g-h3">' + icon('star') + ' Missions <small>optional</small></h3>' + missions : '') +
@@ -1461,12 +1493,16 @@
       dirLink(go, 'Directions to ' + (go.where || go.name)) + '</div>';
   };
   function startPlan(arg) {
-    var a = planArg(arg), x = me(), pl = planToday();
-    x.plan = { d: today(), acts: (PLAN || []).slice(), done: pl ? pl.done : {} };
-    x.lastActs = (PLAN || []).slice();
+    var a = planArg(arg), x = me(), pl = curPlan();
     var q = a.kind === 'x' ? null : questById(a.kind === 's' ? 'spot:' + a.id : a.id), fid = q ? q.forest || 'rsbb' : a.id;
     forestTrip(x, fid);   // another forest's trip waits there; this forest's paused trip comes back
-    var aq = activeQuest(), isNew = q && !(aq && aq.id === q.id);
+    // Carrying on with the plan you are on keeps its challenges and missions; anything else is a new plan: new random challenges
+    var aq = activeQuest(), cont = q ? !!(aq && aq.id === q.id && !questDone(x, q)) : !!(pl && !aq && pl.f === fid && !round(fid).fin);
+    if (!cont) newRound(x, fid, q && q.spot ? q.stops : null);
+    if (!cont || !pl) x.plan = { pid: rid(), d: today(), last: today(), f: fid, acts: (PLAN || []).slice(), done: {} };
+    else { pl.acts = (PLAN || []).slice(); pl.f = fid; }
+    x.lastActs = (PLAN || []).slice();
+    var isNew = q && !cont;
     if (q) { if (isNew) x.quest = { id: q.id, d: today() }; x.forest = fid; }
     else { delete x.quest; x.forest = fid; }
     save();
@@ -1474,26 +1510,32 @@
     if (MV.w) { drawTop(); fitStart(); }
     toast(q ? (isNew ? 'Follow the orange trail!' : q.name) : 'Tap Spot when you see something alive!');
   }
-  function questDone(x, q) { return !!(x.qdone && x.qdone[q.id + ':' + SEASON]); }
-  function actProgress(a) {   // [done, needed] for one mission, from what this explorer did today
-    var x = me(), d = today(), n = a.n || 1, have = 0;
-    var cardsToday = Object.keys(x.cards).filter(function (k) { return x.cards[k] === d; });
-    (x.spots[d] || []).forEach(function (id) { if (cardsToday.indexOf(String(id)) < 0) cardsToday.push(String(id)); });   // spotted today, new or not
-    if (a.auto === 'photo') have = x.snaps[d] || 0;
-    else if (a.auto === 'cards') have = cardsToday.length;
-    else if (a.auto === 'birds') have = cardsToday.filter(function (k) { var s = speciesById(k); return s && s.group === 'bird'; }).length;
-    else if (a.auto === 'quiz') have = x.qday[d] || 0;
-    else if (a.auto === 'sit') have = sitMin(x, d);
-    else if (a.auto === 'walkmin') have = walkMin(x, d);
-    else if (a.auto === 'bath') have = bathDay(x, d) ? 1 : 0;
-    else have = planToday() && x.plan.done[a.id] ? 1 : 0;
+  function questDone(x, q) { return !!(x.qdone && x.qdone[round(q.forest || 'rsbb', x).pid + ':' + q.id]); }   // finished in this round
+  function planDays(pl) {   // every day of the plan so far (a plan can run over several days)
+    var out = [], t = today(), d = new Date((pl ? pl.d : t) + 'T12:00:00');
+    for (var i = 0; i < 400; i++) { var k = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); if (k > t) break; out.push(k); d.setDate(d.getDate() + 1); }
+    return out.length ? out : [t];
+  }
+  function actProgress(a) {   // [done, needed] for one mission, from what this explorer did on the days of this plan
+    var x = me(), pl = curPlan(), days = planDays(pl), n = a.n || 1, have = 0;
+    function sum(f) { return days.reduce(function (t, d) { return t + (f(d) || 0); }, 0); }
+    var cardsIn = Object.keys(x.cards).filter(function (k) { return days.indexOf(x.cards[k]) >= 0; });
+    days.forEach(function (d) { (x.spots[d] || []).forEach(function (id) { if (cardsIn.indexOf(String(id)) < 0) cardsIn.push(String(id)); }); });   // spotted, new or not
+    if (a.auto === 'photo') have = sum(function (d) { return x.snaps[d]; });
+    else if (a.auto === 'cards') have = cardsIn.length;
+    else if (a.auto === 'birds') have = cardsIn.filter(function (k) { var s = speciesById(k); return s && s.group === 'bird'; }).length;
+    else if (a.auto === 'quiz') have = sum(function (d) { return x.qday[d]; });
+    else if (a.auto === 'sit') have = sum(function (d) { return sitMin(x, d); });
+    else if (a.auto === 'walkmin') have = sum(function (d) { return walkMin(x, d); });
+    else if (a.auto === 'bath') have = days.some(function (d) { return bathDay(x, d); }) ? 1 : 0;
+    else have = pl && pl.done[a.id] ? 1 : 0;
     return [Math.min(have, n), n];
   }
   function checkMissions() {   // a mission just finished: points, once per mission per day
-    var x = me(), pl = planToday();
+    var x = me(), pl = curPlan();
     if (!pl) return;
     pl.acts.forEach(function (aid) {
-      var a = actById(aid), k = today() + ':' + aid;
+      var a = actById(aid), k = pl.pid + ':' + aid;   // once per mission per plan
       if (a && !x.adone[k] && actProgress(a)[0] >= (a.n || 1)) { x.adone[k] = 1; plus(PTS.act); toast('Mission done: ' + a.label); }
     });
   }
@@ -1894,7 +1936,7 @@
     var s = stopById(id);
     if (!s) return VIEWS.home();
     var already = foundNow(me(), s.id);
-    if (!already) setAct('stop', s.id);
+    if (!doneInRound(me(), s.id)) setAct('stop', s.id);
     var installFirst = canInstall() && foundCount() === 0;
     view.innerHTML =
       '<section class="g-stage" id="g-stage"><div class="g-snow" aria-hidden="true"></div>' + guardianSVG(s.id, 'g-pop') + '</section>' +
@@ -1908,9 +1950,10 @@
     hopOnTap(view);
   };
 
-  function challengeFor(s) {   // a different challenge each time this explorer comes back to the stop
-    var list = s.challenges || [s.challenge];
-    return list[(me().plays[s.id] || 0) % list.length];
+  function challengeFor(s) {   // this round's challenge for the stop, picked at random when the plan started
+    var r = round(stopForest(s)), L = chalList(s);
+    if (!(r.ch[s.id] >= 0 && r.ch[s.id] < L.length)) { r.ch[s.id] = pickChal(me(), s); setKV('passport', store); }
+    return L[r.ch[s.id]];
   }
   VIEWS.challenge = function (id) {
     var s = stopById(id), c = challengeFor(s), body = '';
@@ -1942,36 +1985,43 @@
   };
 
   function stamp(s) {
-    var x = me(), first = !foundNow(x, s.id), got = 0;
+    var x = me(), first = !foundNow(x, s.id), got = 0, fid = stopForest(s), r = round(fid, x), fin = false;
     if (first) { x.found[s.id] = x.found[s.id] || {}; x.found[s.id][SEASON] = today(); got += PTS.stamp; }
     x.plays[s.id] = (x.plays[s.id] || 0) + 1;
+    if (r.ch[s.id] >= 0) x.lastch[s.id] = r.ch[s.id];   // so the next round gives this stop a different challenge
+    if (!r.got[s.id]) {   // played in this round: the tick on the map, and points for a repeat challenge (once a day per Guardian)
+      r.got[s.id] = today(); r.last = today();
+      if (!first && !x.chal[today() + ':' + s.id]) { x.chal[today() + ':' + s.id] = 1; got += PTS.chal; }
+    }
     if (logVisit(s.id)) got += PTS.visit;
     var q = activeQuest(), qdone = null, back = null;
     if (x.act && String(x.act.a) === String(s.id)) delete x.act;
     NOWV = { v: 'stamped', a: s.id };
-    if (q && q.stops.indexOf(s.id) >= 0 && !questDone(x, q) && q.stops.every(function (id) { return foundNow(x, id); })) {
+    if (q && q.stops.indexOf(s.id) >= 0 && !questDone(x, q) && q.stops.every(function (id) { return r.got[id]; })) {
       if (q.spot) { delete x.quest; back = parking(q.start); }   // a trip to one Guardian is done when it is found
-      else { x.qdone[q.id + ':' + SEASON] = today(); got += PTS.quest; qdone = q.id; }
-    }
+      else { x.qdone[r.pid + ':' + q.id] = today(); got += PTS.quest; qdone = q.id; r.fin = today(); fin = true; }
+    } else if (!q && stopsIn(fid).every(function (s2) { return r.got[s2.id]; })) { r.fin = today(); fin = true; }   // every Guardian of this forest
     save();
     if (first && navigator.storage && navigator.storage.persist) navigator.storage.persist();
-    replaceV('stamped', s.id + (qdone ? '|' + qdone : ''));
-    VIEWS.stamped(s.id + (qdone ? '|' + qdone : ''));
+    var sa = s.id + '|' + (qdone || '') + (fin ? '|' + fid : '');
+    replaceV('stamped', sa);
+    VIEWS.stamped(sa);
     plus(got);
     if (back) toast('Now head back to ' + back.name);
   }
 
   VIEWS.stamped = function (arg) {
-    var parts = String(arg).split('|'), s = stopById(parts[0]), q = questById(parts[1]);
+    var parts = String(arg).split('|'), s = stopById(parts[0]), q = questById(parts[1]), fin = parts[2];
     if (!s) return VIEWS.home();
     view.innerHTML =
       '<section class="g-stage stamped" id="g-stage"><div class="g-stamp">' + guardianSVG(s.id) + '<span>' + SEASON_NAME[SEASON] + ' stamp!</span></div></section>' +
       (q ? '<div class="g-qwin">' + icon('trophy') + '<strong>' + esc(q.name) + '</strong><span>Quest complete!</span></div>'
         : '<h2 class="g-title">' + esc(s.name) + ' joined your passport</h2>') +
       '<div class="g-actions">' + (q ? btn('sun big', 'share', 'Share', 'data-brag="' + q.id + '"') : '') +
+      (fin ? btn(q ? '' : 'big', 'flag', 'New plan', 'data-newplan="' + esc(fin) + '"') : '') +   // the same place again, new challenges
       btn('', 'selfie', 'Photo with me', 'data-cam="selfie" data-arg="' + s.id + '"') +
       btn('light', 'card', 'My nature card', 'data-card="' + s.taxon + '"') +
-      btn(q ? 'light' : 'big', 'map', 'Back to the map', 'data-go="home"') + '</div>';
+      btn(q || fin ? 'light' : 'big', 'map', 'Back to the map', 'data-go="home"') + '</div>';
     leaves(document.getElementById('g-stage'), q ? 40 : 18);
     hopOnTap(view);
   };
@@ -2650,8 +2700,9 @@
     else if (b.hasAttribute('data-spotgroup')) VIEWS.spot(a('data-spotgroup'));
     else if (b.hasAttribute('data-spotsp')) go('spotted', a('data-spotsp'));
     else if (b.hasAttribute('data-saw')) sawIt(a('data-saw'));
-    else if (b.hasAttribute('data-stopq')) { closeSheet(); ask('Stop for today? Your stamps and points stay.', 'cross', 'Stop', function () { var xs = me(); delete xs.quest; delete xs.plan; save(); go('home'); }); }
-    else if (b.hasAttribute('data-mdone')) { var pq = planToday(); if (pq) { pq.done[a('data-mdone')] = true; save(); questSheet(); drawTop(); } }
+    else if (b.hasAttribute('data-newplan')) { var nf = a('data-newplan'), nx = me(), npl = curPlan(); newRound(nx, nf); nx.plan = { pid: rid(), d: today(), last: today(), f: nf, acts: npl ? npl.acts.slice() : autoMissions(), done: {} }; save(); go('home'); if (MV.w) { drawPins(); drawTop(); } toast('New challenges!'); }
+    else if (b.hasAttribute('data-stopq')) { closeSheet(); ask('End this plan? Your stamps and points stay.', 'cross', 'End plan', function () { var xs = me(); delete xs.quest; delete xs.plan; save(); go('home'); }); }
+    else if (b.hasAttribute('data-mdone')) { var pq = curPlan(); if (pq) { pq.done[a('data-mdone')] = true; save(); questSheet(); drawTop(); } }
     else if (b.hasAttribute('data-brag')) shareBrag(a('data-brag'));
     else if (b.hasAttribute('data-go')) go(a('data-go'), a('data-arg'));
     else if (b.hasAttribute('data-stop')) arrive(a('data-stop'));
