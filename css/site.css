@@ -810,4 +810,5 @@ dialog .referrals p { margin: 0; }
 .bubbles li:nth-child(4n+3) { background: #fff7dc; border-color: #e6c75a; }
 .bubbles li:nth-child(4n) { background: #eaf3f6; border-color: #9cc3cf; }
 .reachout { display: flex; flex-wrap: wrap; gap: .8rem; margin: 1.4rem 0 0; }
-.reachout .btn { text-transform: none; overflow-wrap: anywhere; }
+.reachout .btn { text-transform: none; font-size: 1rem; overflow-wrap: normal; }
+.reachout .btn span { min-width: 0; }
