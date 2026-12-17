@@ -693,8 +693,8 @@
   }
   function goBack() {
     var f = backPlace();
-    if (f && !f.parent && history.state && history.state.from) history.back();
-    else go(f ? f.v : 'home', f && f.a);
+    if (f && !f.parent && pathOf(history.state).length) history.back();
+    else go(f ? f.v : 'home', f && f.a, false);   // no history below (after a reload): swap this screen for its parent, never stack it on top
   }
   function goArgs(f) { return 'data-go="' + f.v + '"' + (f.a !== undefined && f.a !== null ? ' data-arg="' + esc(String(f.a)) + '"' : ''); }
   function openQuiz() { var x = me(); return x && x.qnow && Date.now() - (x.qnow.t || 0) < QUIZ_KEEP && x.qnow.i < x.qnow.qs.length ? x.qnow : null; }
@@ -730,11 +730,44 @@
       return '<button type="button" class="g-resumechip' + (c.back ? ' g-backchip' : '') + '" ' + (c.back ? 'data-back' : goArgs(c.f)) + ' aria-label="Back to ' + esc(c.txt) + '">' + icon('back') + icon(c.ic) + '<span>' + esc(c.txt) + '</span></button>';
     }).join('');
   }
+  // History is one stack with no repeats (Sanjeev, Dec 16 2026: "there are looping transitions while going back and back and
+  // back. Ensure there are no loops"). Each entry carries the screens under it (path). The bottom entry is always the map; a tab
+  // (Plan, Cards, Me, Scan) sits right on top of it; a screen that is already in the stack is reached by going back down to it,
+  // never by adding it again; leaving a quiz swaps the quiz entry out. So back, back, back always ends on the map, then the website.
+  function navKey(f) { return f ? f.v + '|' + (f.a === undefined || f.a === null ? '' : String(f.a)) : ''; }
+  function pathOf(s) { return (s && s.path) || []; }
+  function curState() { var s = history.state; return s && s.v ? s : { v: 'home', path: [] }; }
+  function setState(v, a, path, push) {
+    var s = { v: v, a: a === undefined ? null : a, path: path };
+    if (push) history.pushState(s, '', HOME); else history.replaceState(s, '');
+  }
+  function replaceV(v, a) {   // this place in the stack now shows something else (a stamp, a quiz, the unlocked grown-ups page)
+    var s = curState(), p = pathOf(s);
+    if (!p.length && v !== 'home') setState(v, a, [{ v: 'home', a: null }], true);   // the map at the bottom is never replaced
+    else setState(v, a, p, false);
+  }
+  var PENDING = null;   // what to do once a history.go() back down the stack has landed
+  function jump(n, then) {
+    if (n <= 0) return then();
+    PENDING = then;
+    history.go(-n);
+  }
   function go(name, arg, push) {
     CURRENT = null;
     if (name !== 'quizq') leaveQuiz();
-    if (push !== false) history.pushState({ v: name, a: arg, from: { v: NOWV.v, a: NOWV.a } }, '', HOME);
     stopCamera();
+    var s = curState(), p = pathOf(s), k = navKey({ v: name, a: arg }), i;
+    if (push === false) { replaceV(name, arg); return show(name, arg); }
+    if (navKey(s) === k) return show(name, arg);   // already here: draw it again, add nothing
+    if (name === 'home') return jump(p.length, function () { setState('home', null, [], false); show('home'); });
+    if (ROOTS[name] && name !== 'welcome') {   // a tab: right on top of the map
+      if (!p.length) { setState(name, arg, [{ v: 'home', a: null }], true); return show(name, arg); }
+      return jump(p.length - 1, function () { setState(name, arg, [{ v: 'home', a: null }], false); show(name, arg); });
+    }
+    for (i = p.length - 1; i >= 0; i--) if (navKey(p[i]) === k) break;
+    if (i >= 0) return jump(p.length - i, function () { show(name, arg); });   // it is under us: go back down to it
+    if (QUIZV.indexOf(s.v) >= 0 && p.length) { setState(name, arg, p, false); return show(name, arg); }   // out of a quiz: the quiz entry goes
+    setState(name, arg, p.concat([{ v: s.v, a: s.a === undefined ? null : s.a }]), true);
     show(name, arg);
   }
   window.addEventListener('popstate', function (e) {
@@ -742,6 +775,7 @@
     if (s.v !== 'quizq') leaveQuiz();
     stopCamera();
     CURRENT = null;
+    if (PENDING) { var f = PENDING; PENDING = null; return f(); }
     show(s.v, s.a);
   });
 
@@ -787,8 +821,8 @@
     app.setAttribute('data-tier', me().age === 'dog' ? 'k2' : me().age || 'g68');
   }
   function show(name, arg) {
-    var st = history.state;
-    BACKF = st && st.v === name && String(st.a) === String(arg) && st.from ? st.from : null;
+    var st = history.state, sp = pathOf(st);
+    BACKF = st && navKey(st) === navKey({ v: name, a: arg }) && sp.length ? sp[sp.length - 1] : null;
     NOWV = { v: name, a: arg };
     if (QUIZV.indexOf(name) < 0 && name !== 'welcome') HERE = NOWV;
     var onMap = name === 'home' || name === 'scan';
@@ -1541,7 +1575,7 @@
     if (!x.cards[id]) { x.cards[id] = d; got += PTS.card; }
     if (fid && logVisit(null, fid)) got += PTS.visit;
     save(); plus(got);
-    history.replaceState({ v: 'spotted', a: id }, '', HOME);
+    replaceV('spotted', id);
     VIEWS.spotted(id);
     leaves(document.getElementById('g-stage'));
   }
@@ -1903,7 +1937,7 @@
     }
     save();
     if (first && navigator.storage && navigator.storage.persist) navigator.storage.persist();
-    history.replaceState({ v: 'stamped', a: s.id + (qdone ? '|' + qdone : '') }, '', HOME);
+    replaceV('stamped', s.id + (qdone ? '|' + qdone : ''));
     VIEWS.stamped(s.id + (qdone ? '|' + qdone : ''));
     plus(got);
     if (back) toast('Now head back to ' + back.name);
@@ -2203,7 +2237,7 @@
     if (was && back.indexOf('card:') === 0 && String(was.back).indexOf('card:') !== 0) x0.qwait = was;   // a pop quiz on top of a paused trail quiz: the trail quiz waits
     QUIZ = { qs: list.filter(Boolean), i: 0, right: 0, back: back, from: HERE, ans: null };
     keepQuiz();
-    history.replaceState({ v: 'quizq' }, '', HOME);
+    replaceV('quizq');
     VIEWS.quizq();
   }
   function leaveQuiz() {   // the child went somewhere else in the game: the quiz waits on the home tile instead of reopening by itself
@@ -2604,7 +2638,7 @@
     else if (b.hasAttribute('data-stop')) arrive(a('data-stop'));
     else if (b.hasAttribute('data-cam')) openCamera(a('data-cam'), a('data-arg'));
     else if (b.hasAttribute('data-card')) go('card', a('data-card'));
-    else if (b.hasAttribute('data-quiz')) { view.classList.remove('g-feedmode'); view.scrollTop = 0; history.pushState({ v: 'card', a: a('data-quiz') }, '', HOME); VIEWS.popquiz(a('data-quiz')); }
+    else if (b.hasAttribute('data-quiz')) go('popquiz', a('data-quiz'));
     else if (b.hasAttribute('data-wdclose') && !b.hasAttribute('data-go')) { /* closed above */ }
     else if (b.hasAttribute('data-ans')) answer(Number(a('data-ans')));
     else if (b.hasAttribute('data-zoom')) zoomPhoto(a('data-zoom'));
@@ -2615,7 +2649,7 @@
       b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); b.querySelector('span').textContent = 'Seen!';
       var cnt = view.querySelector('.g-sc-top b'); if (cnt) cnt.textContent = Object.keys(x.cards).length + '/' + SPECIES.length;
     }
-    else if (b.hasAttribute('data-visit')) { var vd = a('data-visit'); history.replaceState({ v: 'diary', a: vd }, '', HOME); VIEWS.diary(vd); }
+    else if (b.hasAttribute('data-visit')) { var vd = a('data-visit'); replaceV('diary', vd); VIEWS.diary(vd); }
     else if (b.hasAttribute('data-pet')) {   // play as someone else; whoever was out together stays together
       save();
       var w0 = together();
@@ -2718,17 +2752,15 @@
     migrate(p);
     if (me()) { SNAP = snapOf(me()); SNAPCUR = store.cur; noteBase(); }
     setTimeout(tickTimer, 500);   // a timer that ran out while the app was closed is finished and counted
-    var stop = params.get('stop');
-    if (stop && stopById(stop)) {
-      history.replaceState({ v: 'home' }, '', HOME);
-      arrive(stop);
-    } else {
-      history.replaceState({ v: 'home' }, '', HOME + (params.get('season') ? '?season=' + params.get('season') : ''));
-      if (!me().age) { SETUP = { add: false }; show('welcome'); }
+    var stop = params.get('stop'), url = HOME + (params.get('season') ? '?season=' + params.get('season') : '');
+    jump(pathOf(history.state).length, function () {   // reopened part-way down the stack: start again from its bottom, so old screens can't come back
+      history.replaceState({ v: 'home', a: null, path: [] }, '', stop && stopById(stop) ? HOME : url);
+      if (stop && stopById(stop)) arrive(stop);
+      else if (!me().age) { SETUP = { add: false }; show('welcome'); }
       else if (people().length > 1 && store.askd !== today()) show('welcome', 'day');   // once a day: who's coming today?
-      else if (resumeQuiz(true)) { history.pushState({ v: 'quizq' }, '', HOME); show('quizq'); }
+      else if (resumeQuiz(true)) { setState('quizq', null, [{ v: 'home', a: null }], true); show('quizq'); }
       else { show('home'); stillCheck(); }
-    }
+    });
   });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && store.explorers.length && me().age) { tickTimer(); stillCheck(); visitTick(); } });
   setInterval(visitTick, 20000);

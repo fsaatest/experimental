@@ -792,3 +792,12 @@ dialog .referrals p { margin: 0; }
 .pop-inner h2 svg { width: 1.6rem; height: 1.6rem; vertical-align: -.3rem; margin-right: .4rem; }
 .install-banner .btn svg, .update-banner .btn svg { width: 1.2rem; height: 1.2rem; }
 .install-steps.icons li.istep-arrow { background: none; padding: 0; min-height: 0; }
+
+/* Visit: one card per forest; its pop-up lists every address with its turn-sign and live map (Round 26, Dec 16 2026) */
+.pcards.forests .pcover { aspect-ratio: 16 / 10; position: relative; overflow: hidden; }
+.pcards.forests .pcover > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.addr { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 1.6rem 0 .3rem; }
+.addr:first-child { margin-top: .4rem; }
+.addr h3 { margin: 0; }
+.addr .maplinks { margin: 0; flex: none; }
+.addr + .prose p { margin: 0 0 .7rem; }
