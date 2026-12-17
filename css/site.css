@@ -822,3 +822,6 @@ dialog .referrals p { margin: 0; }
 .reachout { display: flex; flex-wrap: wrap; gap: .8rem; margin: 1.4rem 0 0; }
 .reachout .btn { text-transform: none; font-size: 1rem; overflow-wrap: normal; }
 .reachout .btn span { min-width: 0; }
+/* Volunteer email: the card shown when no mail app opened (Dec 17 2026) */
+.mailpick h2 { font-size: 1.15rem; overflow-wrap: normal; }
+.mailpick button.btn { font-size: 1.05rem; }

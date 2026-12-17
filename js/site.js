@@ -201,20 +201,60 @@ document.addEventListener('click', function (e) {
 
 // 3e. Volunteer ideas: tap the bubbles you like; the email button then opens an email to FSAA that lists them
 //     (Sanjeev, Dec 17 2026). Nothing is sent from the page: the visitor's own email app opens and they press send.
+//     Each bubble shows a short label; FSAA's full words (data-idea) are what go into the email.
 (function () {
+  var MSG = {};   // the email as it stands: to, subject, body
   function pick(li) {
     li.setAttribute('aria-checked', li.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
     var box = li.closest('section') || document, mail = box.querySelector('[data-ideamail]');
     if (!mail) return;
-    var chosen = Array.prototype.map.call(box.querySelectorAll('[data-idea][aria-checked="true"]'), function (x) { return x.textContent.replace(/\s+/g, ' ').trim(); });
+    var on = box.querySelectorAll('[data-idea][aria-checked="true"]');
+    var chosen = Array.prototype.map.call(on, function (x) { return x.getAttribute('data-idea') || x.textContent.replace(/\s+/g, ' ').trim(); });
     var to = mail.getAttribute('href').replace(/^mailto:([^?]*).*$/, '$1');
-    var subject = chosen.length === 1 ? 'Volunteering: ' + chosen[0].replace(/\s+-.*$/, '').slice(0, 70) : chosen.length ? 'Volunteering: ' + chosen.length + ' ways to help' : 'Volunteering';
+    var subject = on.length === 1 ? 'Volunteering: ' + on[0].textContent.trim() : on.length ? 'Volunteering: ' + on.length + ' ways to help' : 'Volunteering';
     var body = chosen.length ? 'Hello FSAA,\n\nI would like to help with:\n' + chosen.map(function (c) { return '- ' + c; }).join('\n') + '\n\nThank you.\n' : '';
     mail.setAttribute('href', 'mailto:' + to + '?subject=' + encodeURIComponent(subject) + (body ? '&body=' + encodeURIComponent(body) : ''));
     mail.setAttribute('aria-label', chosen.length ? 'Email FSAA about the ' + chosen.length + ' ways you picked' : 'Email FSAA about volunteering');
     var n = mail.querySelector('.ideacount');
     if (n) { n.hidden = !chosen.length; n.textContent = chosen.length; }
   }
+  function parts(a) {
+    var h = a.getAttribute('href'), q = h.indexOf('?'), o = { to: h.slice(7, q < 0 ? h.length : q), subject: '', body: '' };
+    (q < 0 ? '' : h.slice(q + 1)).split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) o[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+    return o;
+  }
+  // The email button opens the visitor's mail app. A computer with no mail app set up does nothing at all with an email
+  // link (Sanjeev, Dec 17 2026: "mailto: is not launching mail client"), so if the page is still in front a moment later,
+  // a small card offers Gmail, Outlook or Copy, with the same To, subject and message filled in.
+  var away = false;
+  function gone() { away = true; }
+  window.addEventListener('blur', gone); window.addEventListener('pagehide', gone);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) gone(); });
+  var MAILICO = SVG + '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>';
+  var COPYICO = SVG + '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2"/></svg>';
+  function fallback(a) {
+    MSG = parts(a);
+    var e = encodeURIComponent, d = stackedDialog('sheet mailpick', 'Send the email'), inner = d.querySelector('.pop-inner');
+    var gmail = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + e(MSG.to) + '&su=' + e(MSG.subject) + '&body=' + e(MSG.body);
+    var outlook = 'https://outlook.live.com/mail/0/deeplink/compose?to=' + e(MSG.to) + '&subject=' + e(MSG.subject) + '&body=' + e(MSG.body);
+    inner.innerHTML = '<h2>' + MSG.to.replace('@', '<wbr>@') + '</h2>' +
+      '<div class="buttons">' +
+      '<a class="btn sun" href="' + gmail + '" target="_blank" rel="noopener">' + MAILICO + 'Gmail</a>' +
+      '<a class="btn" href="' + outlook + '" target="_blank" rel="noopener">' + MAILICO + 'Outlook</a>' +
+      '<button class="btn light" type="button" data-copymail>' + COPYICO + '<span>Copy</span></button></div>';
+    inner.querySelector('[data-copymail]').addEventListener('click', function () {
+      var b = this, t = MSG.to + '\nSubject: ' + MSG.subject + (MSG.body ? '\n\n' + MSG.body : '');
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { b.querySelector('span').textContent = 'Copied'; },
+        function () { var r = document.createRange(); r.selectNodeContents(inner); var s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+    });
+    openDialog(d);
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('[data-ideamail]');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    away = false;
+    setTimeout(function () { if (!away && !document.hidden && document.hasFocus()) fallback(a); }, 1500);
+  });
   document.addEventListener('click', function (e) { var li = e.target.closest && e.target.closest('[data-idea]'); if (li && !e.target.closest('a')) pick(li); });
   document.addEventListener('keydown', function (e) {
     var li = e.target.closest && e.target.closest('[data-idea]');
