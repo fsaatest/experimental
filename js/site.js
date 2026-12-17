@@ -199,6 +199,29 @@ document.addEventListener('click', function (e) {
   cardBox.scrollTop = 0;
 }, true);
 
+// 3e. Volunteer ideas: tap the bubbles you like; the email button then opens an email to FSAA that lists them
+//     (Sanjeev, Dec 17 2026). Nothing is sent from the page: the visitor's own email app opens and they press send.
+(function () {
+  function pick(li) {
+    li.setAttribute('aria-checked', li.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+    var box = li.closest('section') || document, mail = box.querySelector('[data-ideamail]');
+    if (!mail) return;
+    var chosen = Array.prototype.map.call(box.querySelectorAll('[data-idea][aria-checked="true"]'), function (x) { return x.textContent.replace(/\s+/g, ' ').trim(); });
+    var to = mail.getAttribute('href').replace(/^mailto:([^?]*).*$/, '$1');
+    var subject = chosen.length === 1 ? 'Volunteering: ' + chosen[0].replace(/\s+-.*$/, '').slice(0, 70) : chosen.length ? 'Volunteering: ' + chosen.length + ' ways to help' : 'Volunteering';
+    var body = chosen.length ? 'Hello FSAA,\n\nI would like to help with:\n' + chosen.map(function (c) { return '- ' + c; }).join('\n') + '\n\nThank you.\n' : '';
+    mail.setAttribute('href', 'mailto:' + to + '?subject=' + encodeURIComponent(subject) + (body ? '&body=' + encodeURIComponent(body) : ''));
+    mail.setAttribute('aria-label', chosen.length ? 'Email FSAA about the ' + chosen.length + ' ways you picked' : 'Email FSAA about volunteering');
+    var n = mail.querySelector('.ideacount');
+    if (n) { n.hidden = !chosen.length; n.textContent = chosen.length; }
+  }
+  document.addEventListener('click', function (e) { var li = e.target.closest && e.target.closest('[data-idea]'); if (li && !e.target.closest('a')) pick(li); });
+  document.addEventListener('keydown', function (e) {
+    var li = e.target.closest && e.target.closest('[data-idea]');
+    if (li && e.target === li && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); pick(li); }
+  });
+})();
+
 // 4. "Apple or Outlook" calendar button: point the webcal:// link at this server (so the preview works too).
 document.querySelectorAll('[data-webcal]').forEach(function (a) {
   if (location.protocol.indexOf('http') === 0) a.href = 'webcal://' + location.host + a.getAttribute('data-webcal');
