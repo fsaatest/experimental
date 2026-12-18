@@ -435,9 +435,28 @@ document.querySelectorAll('[data-webcal]').forEach(function (a) {
       });
     }).catch(function () { return []; });
   }
+  // FSAA's Bluesky posts newer than the saved list (tools/social_index.py; Dec 18 2026): Bluesky's public API needs no
+  // login. Same row shape and clean-up as social_index.py: own posts only, the first line as the title, the linked page's title searched too.
+  var BSKY = 'friendsareas.bsky.social';
+  function newerBsky(saved, have) {
+    var last = saved.reduce(function (m, r) { return r[3] === 'Bluesky' && r[5] > m ? r[5] : m; }, '');
+    if (!last) return Promise.resolve([]);
+    var cut = function (t, n) { return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '') + '…'; };
+    return fetch('https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=' + BSKY + '&limit=30&filter=posts_no_replies')
+      .then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (d) {
+        return (d.feed || []).filter(function (it) { return !it.reason && it.post && it.post.author && it.post.author.handle === BSKY; }).map(function (it) {
+          var p = it.post, rec = p.record || {}, raw = (rec.text || '').replace(/(?:https?:\/\/)?(?:www\.)?[\w-]+(?:\.[\w-]+)+\/\S*/g, ' '), text = raw.replace(/\s+/g, ' ').trim();
+          var ext = (p.embed && p.embed.external) || (rec.embed && rec.embed.external) || {}, linked = plain(ext.title || '');
+          var u = 'https://bsky.app/profile/' + BSKY + '/post/' + p.uri.split('/').pop(), day = (rec.createdAt || '').slice(0, 10);
+          if ((!text && !linked) || have[u] || day < last) return null;
+          var words = text + (linked && text.indexOf(linked) < 0 ? ' · ' + linked : '');
+          return [u, cut((raw.split('\n').filter(function (l) { return l.trim(); })[0] || '').replace(/\s+/g, ' ').trim() || linked, 110), '', 'Bluesky', cut(words, 300), day];
+        }).filter(Boolean);
+      }).catch(function () { return []; });
+  }
   function newer(saved) {
     var have = {}; saved.forEach(function (r) { have[r[0]] = 1; });
-    return Promise.all(Object.keys(BLOGS).map(function (b) { return newerFrom(b, BLOGS[b], saved, have); }))
+    return Promise.all(Object.keys(BLOGS).map(function (b) { return newerFrom(b, BLOGS[b], saved, have); }).concat([newerBsky(saved, have)]))
       .then(function (l) { return [].concat.apply([], l); });
   }
   function load() {

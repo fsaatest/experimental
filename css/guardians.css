@@ -341,7 +341,7 @@ body:has(.g-shell) .site-header, body:has(.g-shell) .site-footer, body:has(.g-sh
 body:has(.g-shell) { padding-bottom: 0 !important; overflow: hidden; overscroll-behavior: none; }
 .g-shell { position: fixed; inset: 0; z-index: 20; max-width: none; margin: 0; padding: 0; display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh; height: 100dvh; background: var(--cream); }
 .g-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.g-topbar { display: flex; align-items: center; gap: .6rem; padding: max(.45rem, env(safe-area-inset-top)) .8rem .45rem; background: var(--cream); border-bottom: 1px solid var(--line); }
+.g-topbar { display: flex; align-items: center; gap: .6rem; padding: max(.45rem, env(safe-area-inset-top)) max(.8rem, env(safe-area-inset-right)) .45rem max(.8rem, env(safe-area-inset-left)); background: var(--cream); border-bottom: 1px solid var(--line); }
 .g-home { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; padding: .2rem .55rem .2rem .3rem; border-radius: 99px; background: #fff; border: 1px solid var(--line); color: var(--forest); font-weight: 700; font-size: .85rem; text-decoration: none; }
 .g-home .gi { width: 1.1em; height: 1.1em; }
 .g-home img { display: block; border-radius: 8px; }
@@ -364,7 +364,7 @@ body:has(.g-shell) { padding-bottom: 0 !important; overflow: hidden; overscroll-
 .g-shell .g-view[hidden], .g-mapwrap[hidden] { display: none; }
 
 /* tab bar */
-.g-tabs { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; padding: .3rem .4rem max(.35rem, env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(22,48,31,.06); }
+.g-tabs { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; padding: .3rem max(.4rem, env(safe-area-inset-right)) max(.35rem, env(safe-area-inset-bottom)) max(.4rem, env(safe-area-inset-left)); background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(22,48,31,.06); }
 .g-tab { display: flex; flex-direction: column; align-items: center; gap: .1rem; min-height: 54px; justify-content: center; border: 0; background: none; color: #6b7a70; font: 600 .78rem var(--sans); cursor: pointer; border-radius: 14px; }
 .g-tab .gi { width: 1.7em; height: 1.7em; }
 .g-tab.on { color: var(--forest); }
