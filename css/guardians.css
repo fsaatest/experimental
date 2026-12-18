@@ -912,6 +912,7 @@ button.g-bubble.g-more { display: block; width: 100%; text-align: left; font: in
    (Sanjeev: "unable to see plan, me tabs in mobile"); before, big text pushed Cards and Me off the right edge */
 .g-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .g-tabs:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.g-tabs:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* K–2: Map, Cards, Scan, Me */
 .g-tab { min-width: 0; font-size: min(.78rem, 3.4vw); }
 .g-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .g-tab .gi { width: min(1.7em, 7vw); height: min(1.7em, 7vw); }

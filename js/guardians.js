@@ -329,12 +329,13 @@
   var AGES = [['k2', 'K–2', 'lv1'], ['g35', 'Grade 3–5', 'lv2'], ['g68', 'Grade 6–8', 'lv3'], ['adult', 'Grown-ups', 'lv5']];
   var ALLTABS = ['map', 'quests', 'scan', 'cards', 'me'];
   var TIERS = {
-    k2: { words: 0, tabs: ['map', 'scan', 'me'], courses: 0, missions: [], pick: 0, groups: 0, sit: [1, 5], spotMax: 12, science: 0 },
+    k2: { words: 0, tabs: ['map', 'cards', 'scan', 'me'], courses: 0, missions: [], pick: 0, groups: 0, sit: [1, 5], spotMax: 12, science: 0 },
     g35: { words: 1, tabs: ALLTABS, courses: 1, missions: ['spot', 'birds'], pick: 0, groups: 1, sit: [1, 5, 15], spotMax: 99, science: 0 },
     g68: { words: 2, tabs: ALLTABS, courses: 3, missions: ['spot', 'selfie', 'bath'], pick: 1, groups: 1, sit: [1, 5, 15], spotMax: 99, science: 0 },
     adult: { words: 2, tabs: ALLTABS, courses: 3, missions: ['bath', 'spot', 'litter'], pick: 1, groups: 1, sit: [1, 5, 15], spotMax: 99, science: 1, open: 1 }
   };
-  TIERS.dog = TIERS.k2;   // a dog's own page is the simplest one: the map and its walks
+  // Cards for K–2 too (Sanjeev, Dec 18 2026: "some of them can read"): the card parts stay icon-only buttons, and a tap opens the words.
+  TIERS.dog = Object.assign({}, TIERS.k2, { tabs: ['map', 'scan', 'me'] });   // a pet's own page is the simplest one: the map and its walks
   var DOG = ['dog', 'Pet', 'paw'];   // kept as 'dog' inside saved passports; shown as Pet (Sanjeev, Dec 16 2026: "pet not just dog")
   function T() { return TIERS[(me() || {}).age] || TIERS.g68; }
   function autoMissions() {
@@ -718,7 +719,7 @@
     if (ROOTS[v] || QUIZV.indexOf(v) >= 0) return null;
     if (BACKF && BACKF.v && !(BACKF.v === v && String(BACKF.a) === String(NOWV.a))) return BACKF;
     var par = PARENT[v] || 'home';
-    if ((par === 'cards' || par === 'quests') && T().tabs.indexOf(par) < 0) par = 'home';   // K–2 has no Cards or Plan tab
+    if ((par === 'cards' || par === 'quests') && T().tabs.indexOf(par) < 0) par = 'home';   // K–2 has no Plan tab; a pet has no Cards or Plan tab
     return { v: par, parent: true };
   }
   function goBack() {
