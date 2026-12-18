@@ -23,6 +23,9 @@
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
+/* The phone's own bars (Dec 18 2026). The phone normally reports their size (env); site.js measures the screen and sets a
+   fallback when a phone draws the page behind its button bar without reporting it (Sanjeev's Galaxy S23 installed app). */
+:root { --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px); }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 body { margin: 0; background: var(--cream); color: var(--ink); font: 400 1.125rem/1.7 var(--sans); -webkit-font-smoothing: antialiased; }
@@ -37,7 +40,7 @@ a:hover { color: var(--leaf); }
 /* viewport-fit=cover (Dec 18 2026): Android 15 draws the page behind the phone's button bar, and only tells pages that opt in
    how tall it is (on Sanjeev's Galaxy S23 the bottom menus hid under it). Keep text clear of notches and bars on every side. */
 .wrap { padding-left: max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-left, 0px)); padding-right: max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-right, 0px)); }
-.site-header { padding-top: env(safe-area-inset-top, 0px); }
+.site-header { padding-top: var(--safe-t); }
 h1, h2, h3, h4 { font-family: var(--display); color: var(--forest); line-height: 1.12; font-weight: 600; letter-spacing: -.015em; margin: 1.6em 0 .5em; font-variation-settings: "SOFT" 50, "opsz" 72; }
 h1 { font-size: clamp(2.2rem, 5.5vw, 3.8rem); margin-top: .2em; letter-spacing: -.025em; }
 h2 { font-size: clamp(1.6rem, 3.4vw, 2.3rem); }
@@ -61,11 +64,11 @@ h3 { font-size: 1.3rem; letter-spacing: -.01em; }
   .site-header .wrap { min-height: 3.6rem; }
   .brand img { width: 38px; height: 38px; }
   .brand span { font-size: .98rem; max-width: 16rem; }
-  .mainnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: rgba(251, 248, 240, .94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); padding: .35rem .4rem calc(.35rem + env(safe-area-inset-bottom)); }
+  .mainnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: rgba(251, 248, 240, .94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); padding: .35rem .4rem calc(.35rem + var(--safe-b)); }
   .mainnav ul { display: grid; grid-template-columns: repeat(5, 1fr); gap: .2rem; }
   .mainnav a { flex-direction: column; gap: .1rem; padding: .4rem .1rem; font-size: .74rem; border-radius: 14px; min-height: 3.2rem; justify-content: center; }
   .mainnav svg { width: 1.45rem; height: 1.45rem; }
-  body { padding-bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
+  body { padding-bottom: calc(4.6rem + var(--safe-b)); }
   /* blur on the header would trap the fixed tab bar inside it, so the header is solid on phones */
   .site-header { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--cream); }
 }
@@ -637,7 +640,7 @@ dialog.pop:not([open]) { display: none !important; }   /* a closed pop-up never 
 .row .media figure.photo:has(figcaption) { overflow: visible; background: none; box-shadow: none; }
 .row .media figure.photo:has(figcaption) img { border-radius: 20px; box-shadow: var(--shadow); }
 /* "Add to your phone" banner (phones only, see site.js part 5) */
-.install-banner { position: fixed; left: .6rem; right: .6rem; bottom: calc(5rem + env(safe-area-inset-bottom)); z-index: 90;   /* above the phone menu bar */ display: flex; align-items: center; gap: .7rem;
+.install-banner { position: fixed; left: .6rem; right: .6rem; bottom: calc(5rem + var(--safe-b)); z-index: 90;   /* above the phone menu bar */ display: flex; align-items: center; gap: .7rem;
   background: #fff; color: var(--ink); border-radius: 20px; padding: .7rem .7rem .7rem .8rem; box-shadow: var(--shadow-up); animation: install-in .5s var(--ease) both; }
 .install-banner img { border-radius: 12px; flex: none; }
 body.has-install { padding-bottom: 11rem; }
@@ -655,7 +658,7 @@ body.has-install { padding-bottom: 11rem; }
 .g-badge img { border-radius: 10px; flex: none; }
 
 /* "a new version is ready" (top of the screen, so it never covers the install banner or the phone menu) */
-.update-banner { position: fixed; z-index: 300; top: calc(.6rem + env(safe-area-inset-top)); left: .6rem; right: .6rem; max-width: 30rem; margin: 0 auto;
+.update-banner { position: fixed; z-index: 300; top: calc(.6rem + var(--safe-t)); left: .6rem; right: .6rem; max-width: 30rem; margin: 0 auto;
   display: flex; align-items: center; gap: .8rem; padding: .6rem .7rem .6rem 1rem; background: var(--forest); color: #fff; border-radius: 18px;
   box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .update-banner p { margin: 0; flex: 1; }

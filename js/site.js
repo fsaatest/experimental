@@ -278,6 +278,33 @@ document.addEventListener('click', function (e) {
   });
 })();
 
+// 3z. The phone's own bars (Dec 18 2026; Sanjeev's Galaxy S23: "it hides the menu bars at the bottom. Fix it properly").
+//     Android 15 can draw a page behind the status bar and the button bar. A phone that does so should report their size
+//     (env(safe-area-inset-*)), but the S23's installed app did not, so the game's tab bar and the site's menu sat under the
+//     button bar. Check it ourselves: if the page is nearly as tall as the whole screen, the bars must be on top of it, so
+//     keep 48 px clear at the bottom (Android's button bar) and, if the page also starts at the very top, 28 px at the top.
+//     A phone that reports its bars is left alone. Checked again on every resize and turn.
+(function () {
+  var root = document.documentElement;
+  function check() {
+    if (!/Android/i.test(navigator.userAgent)) return;
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
+    document.body.appendChild(probe);
+    var cs = getComputedStyle(probe), envT = parseFloat(cs.paddingTop) || 0, envB = parseFloat(cs.paddingBottom) || 0;
+    probe.remove();
+    var tall = innerHeight >= innerWidth, screenH = tall ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    var gap = screenH - innerHeight;          // what the phone's bars take from the page, in CSS pixels
+    var under = tall && gap < 40, top = tall && gap < 12;
+    if (under && envB < 1) root.style.setProperty('--safe-b', '48px'); else root.style.removeProperty('--safe-b');
+    if (top && envT < 1) root.style.setProperty('--safe-t', '28px'); else root.style.removeProperty('--safe-t');
+    root.setAttribute('data-bars', [screenH, innerHeight, envT, envB, under ? 'under' : 'clear'].join(' '));   // for checking on a phone
+  }
+  check();
+  addEventListener('resize', check);
+  addEventListener('orientationchange', function () { setTimeout(check, 300); });
+})();
+
 // 4. "Apple or Outlook" calendar button: point the webcal:// link at this server (so the preview works too).
 document.querySelectorAll('[data-webcal]').forEach(function (a) {
   if (location.protocol.indexOf('http') === 0) a.href = 'webcal://' + location.host + a.getAttribute('data-webcal');

@@ -1,19 +1,19 @@
 // friendsareas.ca offline helper (service worker). Written by build.py from tools/sw-template.js: edit the template, not dist/sw.js.
 // Keeps the Forest Guardians game, its stop stories and the Visit pages on the phone, so they work on the trail with no signal.
-// Pages: the web first (so FSAA's edits always show), the saved copy only when there's no connection.
+// Pages: the web first, always re-checked with the server (so FSAA's edits and new builds show at once), the saved copy only when there's no connection.
 // Files (CSS, scripts, fonts, icons): the saved copy first; a new build changes their ?v= version, so phones fetch the new ones.
-var VERSION = 'e507c1aa27';
+var VERSION = 'f04123a68d';
 var CACHE = 'fsaa-' + VERSION;
 var BASE = self.location.pathname.replace(/\/sw\.js$/, '');   // '' on friendsareas.ca, '/experimental' on the preview
 var PRECACHE = [
  "/",
  "/learn/guardians/",
  "/manifest.webmanifest",
- "/css/site.css?v=e507c1aa27",
- "/css/guardians.css?v=e507c1aa27",
- "/js/site.js?v=e507c1aa27",
- "/js/critters.js?v=e507c1aa27",
- "/js/guardians.js?v=e507c1aa27",
+ "/css/site.css?v=f04123a68d",
+ "/css/guardians.css?v=f04123a68d",
+ "/js/site.js?v=f04123a68d",
+ "/js/critters.js?v=f04123a68d",
+ "/js/guardians.js?v=f04123a68d",
  "/fonts/fraunces.woff2",
  "/fonts/inter.woff2",
  "/img/logo-mark.png",
@@ -116,7 +116,11 @@ self.addEventListener('fetch', function (e) {
     return res;
   }
   if (r.mode === 'navigate') {
-    e.respondWith(fetch(r).then(store).catch(function () {
+    // Always ask the server whether the page changed (Dec 18 2026): GitHub Pages lets the phone keep a page for 10 minutes,
+    // and an old page points to the old scripts, so an installed app showed no update ("nothing was updated").
+    // 'no-cache' re-checks with the server each time (a tiny "not changed" answer when nothing is new).
+    // redirect 'manual': a navigation may not be answered with a followed redirect, so the browser follows it itself.
+    e.respondWith(fetch(r.url, { cache: 'no-cache', credentials: 'same-origin', redirect: 'manual' }).then(store).catch(function () {
       return caches.match(r, { ignoreSearch: true }).then(function (m) {
         return m || caches.match(BASE + '/learn/guardians/');
       });

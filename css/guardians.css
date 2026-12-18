@@ -181,9 +181,9 @@
 .g-cam .gd { position: absolute; z-index: 3; bottom: 18%; width: min(55vw, 300px); height: auto; filter: drop-shadow(0 12px 10px rgba(0, 0, 0, .35)); cursor: pointer; }
 .g-cam-selfie .gd { right: 4%; width: min(42vw, 260px); }
 .g-aim { position: absolute; z-index: 3; top: 50%; left: 50%; width: min(64vw, 280px); aspect-ratio: 1; transform: translate(-50%, -60%); border: 5px solid #fff; border-radius: 24px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .35); }
-.g-cam-msg { position: absolute; z-index: 4; top: max(1rem, env(safe-area-inset-top)); left: 1rem; right: 1rem; margin: 0; text-align: center; color: #fff; font-weight: 700; text-shadow: 0 1px 4px #000; }
+.g-cam-msg { position: absolute; z-index: 4; top: max(1rem, var(--safe-t)); left: 1rem; right: 1rem; margin: 0; text-align: center; color: #fff; font-weight: 700; text-shadow: 0 1px 4px #000; }
 .g-cam-msg:empty { display: none; }
-.g-cam-bar { position: relative; z-index: 5; display: flex; gap: .7rem; padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom)); width: 100%; justify-content: center; }
+.g-cam-bar { position: relative; z-index: 5; display: flex; gap: .7rem; padding: 1rem 1rem max(1rem, var(--safe-b)); width: 100%; justify-content: center; }
 .g-flash { position: absolute; inset: 0; z-index: 6; background: #fff; animation: g-flash .5s forwards; pointer-events: none; }
 @keyframes g-flash { to { opacity: 0 } }
 
@@ -339,9 +339,9 @@
 /* ===================== the app shell (Dec 12 2026): full screen, map first, one tab bar ===================== */
 body:has(.g-shell) .site-header, body:has(.g-shell) .site-footer, body:has(.g-shell) .install-banner, body:has(.g-shell) .skip { display: none !important; }
 body:has(.g-shell) { padding-bottom: 0 !important; overflow: hidden; overscroll-behavior: none; }
-.g-shell { position: fixed; inset: 0; z-index: 20; max-width: none; margin: 0; padding: 0; display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh; height: 100dvh; background: var(--cream); }
+.g-shell { position: fixed; inset: 0; z-index: 20; max-width: none; margin: 0; padding: 0; display: grid; grid-template-rows: auto auto 1fr auto; height: auto; background: var(--cream); }
 .g-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.g-topbar { display: flex; align-items: center; gap: .6rem; padding: max(.45rem, env(safe-area-inset-top)) max(.8rem, env(safe-area-inset-right)) .45rem max(.8rem, env(safe-area-inset-left)); background: var(--cream); border-bottom: 1px solid var(--line); }
+.g-topbar { display: flex; align-items: center; gap: .6rem; padding: max(.45rem, var(--safe-t)) max(.8rem, env(safe-area-inset-right)) .45rem max(.8rem, env(safe-area-inset-left)); background: var(--cream); border-bottom: 1px solid var(--line); }
 .g-home { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; padding: .2rem .55rem .2rem .3rem; border-radius: 99px; background: #fff; border: 1px solid var(--line); color: var(--forest); font-weight: 700; font-size: .85rem; text-decoration: none; }
 .g-home .gi { width: 1.1em; height: 1.1em; }
 .g-home img { display: block; border-radius: 8px; }
@@ -358,13 +358,15 @@ body:has(.g-shell) { padding-bottom: 0 !important; overflow: hidden; overscroll-
 .g-topbar .g-draft { margin: 0; font-size: .75rem; padding: .15rem .55rem; }
 .g-body { position: relative; overflow: hidden; min-height: 0; }
 /* rows fixed so hiding the top bar or tabs (welcome screen) never moves the body into a 0-height row */
+/* .g-shell is pinned to the window's four edges (inset: 0) with no height of its own (Dec 18 2026): on some phones 100dvh is taller
+   than the window, which pushed the tab bar off the bottom. */
 .g-shell > .g-topbar { grid-row: 1; } .g-shell > .g-resume { grid-row: 2; } .g-shell > .g-body { grid-row: 3; } .g-shell > .g-tabs { grid-row: 4; }
 .g-shell .g-view { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   padding: .4rem max(1rem, calc((100% - 40rem) / 2)) 2rem; }
 .g-shell .g-view[hidden], .g-mapwrap[hidden] { display: none; }
 
 /* tab bar */
-.g-tabs { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; padding: .3rem max(.4rem, env(safe-area-inset-right)) max(.35rem, env(safe-area-inset-bottom)) max(.4rem, env(safe-area-inset-left)); background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(22,48,31,.06); }
+.g-tabs { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; padding: .3rem max(.4rem, env(safe-area-inset-right)) max(.35rem, var(--safe-b)) max(.4rem, env(safe-area-inset-left)); background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(22,48,31,.06); }
 .g-tab { display: flex; flex-direction: column; align-items: center; gap: .1rem; min-height: 54px; justify-content: center; border: 0; background: none; color: #6b7a70; font: 600 .78rem var(--sans); cursor: pointer; border-radius: 14px; }
 .g-tab .gi { width: 1.7em; height: 1.7em; }
 .g-tab.on { color: var(--forest); }
@@ -530,7 +532,7 @@ body:has(.g-shell) { padding-bottom: 0 !important; overflow: hidden; overscroll-
 .g-shell .g-sarcan { margin: 1rem 0; }
 
 .g-near[hidden] { display: none; }
-.g-shell ~ .g-toast, body:has(.g-shell) .g-toast { bottom: calc(6.2rem + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 2rem); text-align: center; }
+.g-shell ~ .g-toast, body:has(.g-shell) .g-toast { bottom: calc(6.2rem + var(--safe-b)); width: max-content; max-width: calc(100% - 2rem); text-align: center; }
 
 /* Round 6: four forests, explore and spot, one-Guardian trips */
 .g-mtop { flex-direction: column; align-items: center; gap: .45rem; }
@@ -657,7 +659,7 @@ body:has(.g-shell) { padding-bottom: 0 !important; overflow: hidden; overscroll-
   background: radial-gradient(closest-side, #fff 74%, transparent 75% 100%), conic-gradient(var(--leaf) calc(var(--pct) * 1%), var(--mist) 0); }
 .g-ringmini .gi { width: 22px; height: 22px; }
 .g-coach.bath .g-coachic:has(.g-ringmini) { background: none; }
-body:has(.g-shell) .g-toast { top: calc(4.6rem + env(safe-area-inset-top)); bottom: auto; }
+body:has(.g-shell) .g-toast { top: calc(4.6rem + var(--safe-t)); bottom: auto; }
 
 /* welcome: who's playing, then a buddy */
 .g-welcome { display: grid; justify-items: center; gap: .4rem; padding-top: .5rem; }
@@ -740,7 +742,7 @@ body:has(.g-shell) .g-toast { top: calc(4.6rem + env(safe-area-inset-top)); bott
 .g-tabs[hidden], .g-topbar[hidden] { display: none; }
 .g-coach:not(.near) .g-neargd .gd { filter: brightness(0); opacity: .5; animation: none; }
 .g-coach.kid p { white-space: nowrap; }
-body:has(.g-shell) .g-toast { top: calc(8.2rem + env(safe-area-inset-top)); }
+body:has(.g-shell) .g-toast { top: calc(8.2rem + var(--safe-t)); }
 
 .g-mtop { flex-direction: row; justify-content: center; align-items: center; gap: .4rem; }
 .g-mstar { pointer-events: auto; display: inline-flex; align-items: center; gap: .25rem; min-height: 44px; padding: .2rem .8rem .2rem .6rem; border: 0; border-radius: 99px; background: #fff; color: var(--forest); font: 800 1rem var(--sans); box-shadow: 0 4px 14px rgba(22,48,31,.22); cursor: pointer; }
@@ -1155,7 +1157,7 @@ button.g-bubble.g-more { display: block; width: 100%; text-align: left; font: in
 .g-first .g-ask { margin-bottom: .2rem; }
 
 /* "Are you sure?" card: the game's own, never the phone's pop-up (Round 26) */
-.g-confirm { position: fixed; left: 50%; bottom: calc(6rem + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(26rem, calc(100% - 2rem));
+.g-confirm { position: fixed; left: 50%; bottom: calc(6rem + var(--safe-b)); transform: translateX(-50%); width: min(26rem, calc(100% - 2rem));
   background: #fff; border-radius: 22px; padding: 1.1rem 1.1rem 1rem; box-shadow: 0 14px 44px rgba(0,0,0,.28); z-index: 60; animation: g-up .25s ease-out; }
 .g-confirm[hidden] { display: none; }
 .g-confirm p { margin: 0 0 .85rem; font-weight: 600; line-height: 1.4; }
