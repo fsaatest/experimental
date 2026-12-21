@@ -2,18 +2,18 @@
 // Keeps the Forest Guardians game, its stop stories and the Visit pages on the phone, so they work on the trail with no signal.
 // Pages: the web first, always re-checked with the server (so FSAA's edits and new builds show at once), the saved copy only when there's no connection.
 // Files (CSS, scripts, fonts, icons): the saved copy first; a new build changes their ?v= version, so phones fetch the new ones.
-var VERSION = 'f04123a68d';
+var VERSION = '78554a0efb';
 var CACHE = 'fsaa-' + VERSION;
 var BASE = self.location.pathname.replace(/\/sw\.js$/, '');   // '' on friendsareas.ca, '/experimental' on the preview
 var PRECACHE = [
  "/",
  "/learn/guardians/",
  "/manifest.webmanifest",
- "/css/site.css?v=f04123a68d",
- "/css/guardians.css?v=f04123a68d",
- "/js/site.js?v=f04123a68d",
- "/js/critters.js?v=f04123a68d",
- "/js/guardians.js?v=f04123a68d",
+ "/css/site.css?v=78554a0efb",
+ "/css/guardians.css?v=78554a0efb",
+ "/js/site.js?v=78554a0efb",
+ "/js/critters.js?v=78554a0efb",
+ "/js/guardians.js?v=78554a0efb",
  "/fonts/fraunces.woff2",
  "/fonts/inter.woff2",
  "/img/logo-mark.png",

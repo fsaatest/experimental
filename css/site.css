@@ -120,10 +120,45 @@ main .wrap .btn.light, .panel .btn.light { background: #fff; color: var(--forest
 .strip h2 svg { width: 1.7rem; height: 1.7rem; vertical-align: -.2em; margin-right: .2rem; color: var(--sun); }
 .strip a { color: #fff; }
 .code { display: inline-block; font: 700 clamp(1.8rem, 6vw, 2.8rem)/1.1 ui-monospace, "SFMono-Regular", Menlo, monospace; letter-spacing: .1em; background: var(--sun); color: var(--ink); padding: .4rem 1rem; border-radius: 14px; box-shadow: 0 10px 30px rgba(242, 193, 78, .25); }
+/* Home: days to the 50th, at the top of the big photo (Sanjeev, Dec 20 2026: "promoted to the top of the page") */
+.hero50 { display: inline-flex; align-items: center; gap: .8rem; margin: 0 0 1.4rem; padding: .55rem 1.2rem .55rem .7rem; border-radius: 22px;
+  background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .35); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  color: #fff; text-decoration: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .18); transition: background .2s; }
+.hero50:hover, .hero50:focus-visible { background: rgba(255, 255, 255, .26); }
+.hero50 b { font: 600 clamp(2.4rem, 7vw, 3.6rem)/1 var(--display); color: var(--sun); letter-spacing: -.02em; background: rgba(16, 32, 22, .45); padding: .35rem .7rem; border-radius: 16px; font-variant-numeric: tabular-nums; }
+.hero50 span { font-weight: 700; font-size: clamp(1rem, 2.4vw, 1.25rem); line-height: 1.25; max-width: 12ch; }
+.homeevents { margin-top: 2rem; }
+.homeevents .events { grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); }
+@media print { .hero50 { color: var(--ink); background: none; } .hero50 b { color: var(--forest); background: none; } }
 .countdown { font: 600 clamp(3rem, 10vw, 5.5rem)/1 var(--display); color: var(--forest); letter-spacing: -.03em; margin: .4rem 0; }
 .two { display: grid; gap: clamp(1.5rem, 4vw, 3rem); grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); align-items: start; }
 
 /* ---------- events */
+/* Events page: picture cards, and the "Next up" card in the page head (Eventbrite's own pictures; Dec 20 2026) */
+.evcards { list-style: none; padding: 0; margin: 1.4rem 0; display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); }
+.evcard { display: flex; flex-direction: column; background: #fff; border-radius: 22px; overflow: hidden; box-shadow: var(--shadow); transition: transform .25s var(--ease), box-shadow .25s; }
+.evcard:hover { transform: translateY(-3px); box-shadow: var(--shadow-up); }
+.evpic { position: relative; display: block; aspect-ratio: 2 / 1; background: linear-gradient(135deg, var(--mist), #cfe1cf); }
+.evpic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.evpic .date { position: absolute; left: .8rem; top: .8rem; min-width: 3.6rem; padding: .35rem .5rem; box-shadow: 0 6px 16px rgba(0, 0, 0, .25); }
+.evpic .date b { font-size: 1.6rem; }
+.evbody { display: flex; flex-direction: column; gap: .35rem; padding: 1rem 1.2rem 1.2rem; flex: 1; }
+.evbody h3 { margin: 0; font-size: 1.15rem; line-height: 1.3; }
+.evbody h3 a, .nextup h2 a { color: var(--forest); text-decoration: none; }
+.evbody h3 a:hover, .nextup h2 a:hover { text-decoration: underline; }
+.evwhen { margin: 0; font-size: .85rem; font-weight: 700; color: var(--leaf, #3f7d4e); text-transform: uppercase; letter-spacing: .03em; }
+.evbody .buttons { margin-top: auto; padding-top: .6rem; gap: .5rem; }
+.evbody .btn { font-size: .95rem; padding: .55rem 1rem; }
+.nextup { margin: 0; background: #fff; border-radius: 28px; overflow: hidden; box-shadow: var(--shadow-up); }
+.nextup .evpic { aspect-ratio: 2 / 1; }
+.nextup .evpic .date { left: 1rem; top: 1rem; min-width: 4.2rem; }
+.nextup .evpic .date b { font-size: 2rem; }
+.nextup figcaption { padding: 1.1rem 1.4rem 1.4rem; }
+.nextup .eyebrow { margin: 0 0 .2rem; }
+.nextup h2 { margin: 0 0 .4rem; font-size: clamp(1.35rem, 2.6vw, 1.8rem); line-height: 1.2; }
+.nextup .buttons { margin-top: 1rem; gap: .5rem; }
+@media (max-width: 480px) { .nextup .buttons a[href="#coming-up"] { display: none; } }   /* the cards are right below on a phone */
+
 .events { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .8rem; }
 .event { display: grid; grid-template-columns: 4.8rem 1fr; gap: 1.1rem; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 1rem; align-items: center; transition: box-shadow .3s, transform .3s var(--ease); }
 .event:hover { box-shadow: var(--shadow-up); transform: translateY(-2px); }

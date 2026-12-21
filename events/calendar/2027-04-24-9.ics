@@ -1,0 +1,18 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//FSAA//friendsareas.ca//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:f9934d67fa2778ea@friendsareas.ca
+DTSTAMP:20261220T000000Z
+DTSTART:20270424T180000Z
+SUMMARY:Soft Targets\, Strong Bonds: Humanizing Diplomacy and Cooperative A
+ ction
+DESCRIPTION:12:00 PM CST. Details: https://www.eventbrite.ca/e/soft-targets
+ -strong-bonds-humanizing-diplomacy-and-cooperative-action-tickets-20075347
+ 12366
+URL:https://www.eventbrite.ca/e/soft-targets-strong-bonds-humanizing-diplom
+ acy-and-cooperative-action-tickets-2007534712366
+END:VEVENT
+END:VCALENDAR

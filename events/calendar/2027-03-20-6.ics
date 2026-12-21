@@ -5,12 +5,12 @@ CALSCALE:GREGORIAN
 METHOD:PUBLISH
 BEGIN:VEVENT
 UID:735bd42b47e33235@friendsareas.ca
-DTSTAMP:20261218T000000Z
-DTSTART;VALUE=DATE:20270320
+DTSTAMP:20261220T000000Z
+DTSTART:20270320T180000Z
 SUMMARY:Caring for the Earth\, Feeding the Future
-DESCRIPTION:March 20 or 21. Details: https://www.eventbrite.ca/e/caring-for
- -the-earth-feeding-the-future-tickets-2001092918788
+DESCRIPTION:2:00 PM EDT. Details: https://www.eventbrite.ca/e/caring-for-th
+ e-earth-feeding-the-future-tickets-2003991931814
 URL:https://www.eventbrite.ca/e/caring-for-the-earth-feeding-the-future-tic
- kets-2001092918788
+ kets-2003991931814
 END:VEVENT
 END:VCALENDAR
