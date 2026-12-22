@@ -26,7 +26,10 @@ She logs in from a browser, edits pages, stories and events in forms, and saves.
 
 ## 2. Catch up with changes on the live site since the Dec 4 copy (opened Dec 22 2026)
 
-FSAA keeps updating the old site. New since our copy: the Year-End Newsletter page (Dec 22), new home-page links (ROOTED talk links, 4 YouTube videos, the Dec 10 blog post, the Soft Targets talk) and `/events/ROOTED.html` in the footer.
+FSAA keeps updating the old site. `live_changes.py` on Dec 22 2026 found (report and saved copies in `sources/live-check/2026-12-22/`):
+- new: `Year End Newsletter.html` (Dec 22);
+- changed: `index.html` (Dec 22: ROOTED talk links, 4 YouTube videos, the Dec 10 blog post, the Soft Targets talk), `events/ROOTED.html` (Dec 21), `f1.html` and `events/f1.html` (Dec 9, footer link to ROOTED);
+- changed Dec 7: the parking pages `friends/RSBBAAmap.html` and `friends/P1`–`P4` (my read: Ms. Adamson's parking re-check, already carried over; to check against `corrections.csv`).
 - [ ] Do it once, at the freeze (issue 1), not page by page: run `site/tools/live_changes.py` (lists and saves every new or changed live page), carry each over, then `live_changes.py --handled`.
 - [ ] The newsletter names where the Humboldt Broncos Memorial Healing Forest is going; ask Ms. Adamson to confirm before the game's draft forest box changes.
 - [ ] Until the freeze, ask FSAA to put news on the blog rather than new pages on the old site.
