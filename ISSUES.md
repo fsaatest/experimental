@@ -45,7 +45,17 @@ FSAA keeps updating the old site. `live_changes.py` on Dec 22 2026 found (report
 
 - [ ] Samsung S23, installed app: the game's bottom tab bar sits above the phone's button bar (close and reopen the app once so the new version loads).
 
+## 5. Links to check (opened Dec 25 2026)
+
+`site/tools/check_outside.py` found 39 dead outside links; all are fixed through `site/data/link-fixes.csv` (right address, Internet Archive copy, or link taken off with the words kept). They are broken on FSAA's live site too. Left for a person:
+- [ ] Ms. Adamson: does FSAA have a new merchandise store? The old "Swag" store is gone (410 Gone) and is off the footer until then.
+- [ ] Ms. Adamson: the ducks-and-geese link in "I want to hear the honkers call" had lost its site name; it now goes to the same path on peta.org (my read).
+- [ ] Ms. Adamson: FSAA's Issuu shelf (issuu.com/friendsafforestation) is gone; the Green Vision report opens the Internet Archive copy. A new home for these documents?
+- [ ] Four videos by other channels may now be private (YouTube asks to sign in): `UyYfDZ6VXYw` (Past events), `XLwXWCD_L_w` (Forest nature guide position), `rcGRG-2ANbo` and `vbkmJGsykMc` (City Nature Challenge). Open them in a normal browser; if private, add them to `link-fixes.csv` with "now" empty.
+- [ ] Sites that refuse programs ("blocked" in the report: iNaturalist, CanadaHelps, Zeffy, the Saskatoon library, Britannica and a few more): open a handful in a normal browser once.
+
 ## Done
 
+- Dec 25 2026: 39 dead outside links fixed (City of Saskatoon sponsor logo on 10 story pages, the ROOTED ticket and organizer-only Eventbrite links, 24 Internet Archive copies, 8 taken off); the City Nature Challenge page's YouTube player removed (videos are links).
 - Dec 25 2026: photos from FSAA's WordPress blogs were blank on phones (WordPress answers phones with "403 Forbidden"); every page now loads them through i0.wp.com, and `check_links.py` stops a direct one.
 - Dec 22 2026: the Aquatic Invasive Species piece is now one card among the Nature stories on Learn, not a box of its own.
