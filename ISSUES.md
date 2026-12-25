@@ -47,4 +47,5 @@ FSAA keeps updating the old site. `live_changes.py` on Dec 22 2026 found (report
 
 ## Done
 
+- Dec 25 2026: photos from FSAA's WordPress blogs were blank on phones (WordPress answers phones with "403 Forbidden"); every page now loads them through i0.wp.com, and `check_links.py` stops a direct one.
 - Dec 22 2026: the Aquatic Invasive Species piece is now one card among the Nature stories on Learn, not a box of its own.
